@@ -1,9 +1,10 @@
 //! Inspector (brief §6 Composition): the property sheet of the current
 //! selection, usually in the right dock.
 //!
-//! Collapsible [`InspectorSection`]s (Panel headers) of label / value
-//! rows: labels are Body 3 `foregroundSecondary` in a fixed column
-//! (96px), values take the rest; rows are at least `row_height` tall.
+//! Collapsible [`InspectorSection`]s — each section is a [`crate::Panel`]
+//! built on [`crate::Collapsible`] — of label / value rows: labels are
+//! Body 3 `foregroundSecondary` in a fixed column (96px), values take the
+//! rest; rows are at least `row_height` tall.
 //! With no sections the inspector shows an empty state ("No selection" by
 //! default). Long sheets scroll.
 

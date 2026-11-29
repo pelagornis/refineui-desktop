@@ -18,7 +18,7 @@ The visual parts of drag and drop: a grip, the chip that follows the pointer, th
 - GPUI owns the gesture (`on_drag`, `on_drag_move`, `on_drop`); these are the visuals, and `interaction::dnd` is the geometry (`drop_edge`, `insertion_index`, `reorder`, `dock_zone`).
 - `DragHandle` — 2 × 3 dot grip, `grab` cursor; keyboard reordering is ⌥↑ / ⌥↓ on the focused row instead of a handle tab stop.
 - `DragPreview` — frosted popover chip with an icon and a count badge for multi-item drags; return it from `on_drag`.
-- `DropIndicator` — 2px `borderFocus` line with a ring cap between rows or tabs. `DropZone` — `backgroundBrandSubtle` overlay on the half / whole pane a docking drop would occupy.
+- `DropIndicator` — 2px `borderFocus` line with a ring cap between rows or tabs. `DropZone` and dock edge strips share `drop_target_plate` / `drop_target_wash` so every drop surface paints the same brand wash + focus border.
 
 ```rust
 use refineui::prelude::*;
@@ -100,4 +100,11 @@ Where a dragged item lands relative to a row / tab.
 | `Before` | Before the target (above a row, left of a tab). |
 | `Inside` | Into the target (tree folder, tab group). |
 | `After` | After the target. |
+
+### Functions
+
+| Function | Description |
+| --- | --- |
+| `fn drop_target_plate(cx: &App) -> gpui::Div` | Shared drop-target plate: brand wash + focus border.  `DropZone` and dock edge strips use this so every drop surface paints the same way. Callers size / position the returned div. |
+| `fn drop_target_wash(cx: &App) -> gpui::Hsla` | Hover wash while a payload sits over a drop surface (matches `drop_target_plate` opacity). |
 

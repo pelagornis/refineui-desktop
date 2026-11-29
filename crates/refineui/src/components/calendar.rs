@@ -13,11 +13,13 @@
 //! `foregroundDisabled`; clicking one jumps to its month. There is no
 //! "today" mark (the web has none). `week_starts_on` picks Sunday (0, the
 //! default) or Monday (1). Range mode shows two months (`gap-xx-large`),
-//! each headed by the same month / year Selects as single mode (the web
-//! shows a `subtitleMd` "November 2026" caption there; RefineUI desktop
-//! keeps both modes alike), and empty slots for other-month days; the
-//! endpoints are brand cells on a `backgroundPrimaryHover` band that also
-//! fills the (square) days between.
+//! each headed by a plain "November 2026" text title (no Selects; the arrows
+//! page both months). The web uses `subtitleMd` there; RefineUI desktop sets
+//! the title in the small Select trigger's text token (`captionMd`) and
+//! `foregroundPrimary`, so it reads like the single-mode month / year
+//! labels. Other-month days are empty slots; the endpoints are brand cells
+//! on a `backgroundPrimaryHover` band that also fills the (square) days
+//! between.
 
 use std::rc::Rc;
 
@@ -465,12 +467,9 @@ impl RenderOnce for Calendar {
             })
             .text_color(c.foreground_primary);
 
-        // Month and year Selects for the panel showing `shown` (`offset`
-        // months after the view): picking one moves the view so that panel
-        // shows the pick. Range panels use the same Selects as the single
-        // header, so both modes read and work the same.
+        // Single-mode month and year Selects: picking one moves the view.
         let current_year = Date::today().year;
-        let caption_selects = |key: &str, shown: Date, offset: i32| {
+        let caption_selects = |shown: Date| {
             let set_month = month_state.clone();
             let set_year = month_state.clone();
             let years = year_options(shown.year, current_year);
@@ -482,10 +481,7 @@ impl RenderOnce for Calendar {
                 // flex_none box keeps the full-width Select at that size.
                 div().flex().flex_none().child(
                     Select::new(
-                        ElementId::NamedChild(
-                            Box::new(id.clone()),
-                            format!("{key}month-select").into(),
-                        ),
+                        ElementId::NamedChild(Box::new(id.clone()), "month-select".into()),
                         MONTHS.iter().map(|m| SharedString::from(&m[..3])),
                         Some((shown.month - 1) as usize),
                     )
@@ -493,18 +489,14 @@ impl RenderOnce for Calendar {
                     .size(ControlSize::Small)
                     .on_change(move |ix, _, cx| {
                         set_month.update(cx, |m, cx| {
-                            let year = m.add_months(offset).year;
-                            *m = Date::new(year, *ix as u32 + 1, 1).add_months(-offset);
+                            *m = Date::new(m.year, *ix as u32 + 1, 1);
                             cx.notify();
                         })
                     }),
                 ),
                 div().flex().flex_none().child(
                     Select::new(
-                        ElementId::NamedChild(
-                            Box::new(id.clone()),
-                            format!("{key}year-select").into(),
-                        ),
+                        ElementId::NamedChild(Box::new(id.clone()), "year-select".into()),
                         years.iter().map(|y| SharedString::from(y.to_string())),
                         year_ix,
                     )
@@ -513,8 +505,7 @@ impl RenderOnce for Calendar {
                     .on_change(move |ix, _, cx| {
                         let y = years_for_change[*ix];
                         set_year.update(cx, |m, cx| {
-                            let month = m.add_months(offset).month;
-                            *m = Date::new(y, month, 1).add_months(-offset);
+                            *m = Date::new(y, m.month, 1);
                             cx.notify();
                         })
                     }),
@@ -542,14 +533,21 @@ impl RenderOnce for Calendar {
                     .flex_none()
                     .size(px(theme.button_metrics(ControlSize::Small).height))
             };
-            // Selects grouped in the middle so both panels line up with the
-            // arrow / spacer at their outer edges.
-            let selects = |key: &str, shown: Date, offset: i32| {
+            // Plain month title, centred between the arrow / spacer at the
+            // panel's outer edges, in the small Select trigger's text token.
+            let title_text = theme.select_metrics(ControlSize::Small).text;
+            let title = |shown: Date| {
                 div()
+                    .flex_1()
                     .flex()
-                    .items_center()
                     .justify_center()
-                    .children(caption_selects(key, shown, offset))
+                    .text_style_token(title_text)
+                    .text_color(c.foreground_primary)
+                    .child(SharedString::from(format!(
+                        "{} {}",
+                        MONTHS[(shown.month - 1) as usize],
+                        shown.year
+                    )))
             };
             return root.child(
                 div()
@@ -563,7 +561,7 @@ impl RenderOnce for Calendar {
                             .child(
                                 header()
                                     .child(nav_button("prev", IconName::ChevronLeft, -1))
-                                    .child(selects("", month, 0))
+                                    .child(title(month))
                                     .child(spacer()),
                             )
                             .child(body(rows0)),
@@ -575,7 +573,7 @@ impl RenderOnce for Calendar {
                             .child(
                                 header()
                                     .child(spacer())
-                                    .child(selects("second-", second, 1))
+                                    .child(title(second))
                                     .child(nav_button("next", IconName::ChevronRight, 1)),
                             )
                             .child(body(rows1)),
@@ -588,7 +586,7 @@ impl RenderOnce for Calendar {
             .child(
                 header()
                     .child(nav_button("prev", IconName::ChevronLeft, -1))
-                    .children(caption_selects("", month, 0))
+                    .children(caption_selects(month))
                     .child(nav_button("next", IconName::ChevronRight, 1)),
             )
             .child(body(rows))

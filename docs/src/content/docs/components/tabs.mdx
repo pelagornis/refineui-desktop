@@ -17,6 +17,7 @@ Switch between views in the same context (web `Tabs` / `TabsList` / `TabsTrigger
 
 - Same model as the web: tabs are identified by a string `value`; `default_value` makes it uncontrolled, `value` + `on_value_change` controlled.
 - Each `TabsContent` renders only while its value is selected, `gap-medium` below the list.
+- `TabsVariant::Tool` is the compact tool-panel strip used by Panel Group: `captionMd`, `panel_header_height`, a hairline rule, no gap, and a `.trailing(..)` slot for zoom / hide. `.wrap(..)` lets a trigger take a drag handle or a layout probe.
 - Keyboard: the list is one tab stop; ← / → move and select (roving focus), Home / End jump to the ends; disabled triggers are skipped.
 
 ```rust
@@ -52,6 +53,8 @@ Web `Tabs` root: a `TabsList` of triggers plus optional content panels.  `captio
 | Method | Description |
 | --- | --- |
 | `fn new(id: impl Into<ElementId>) -> Self` | Empty tab root. |
+| `fn variant(mut self, variant: TabsVariant) -> Self` | Web or compact tool-panel strip. |
+| `fn trailing(mut self, e: impl IntoElement) -> Self` | Trailing element in the list (zoom / hide in a Panel Group). |
 | `fn trigger(mut self, trigger: TabsTrigger) -> Self` | Adds a trigger to the list. |
 | `fn triggers(mut self, triggers: impl IntoIterator<Item = TabsTrigger>) -> Self` | Adds several triggers. |
 | `fn content(mut self, content: TabsContent) -> Self` | Adds a content panel. |
@@ -69,6 +72,7 @@ One trigger in the list (web `TabsTrigger`).
 | `fn icon(mut self, icon: IconName) -> Self` | Leading icon. |
 | `fn count(mut self, count: usize) -> Self` | Trailing counter badge. |
 | `fn disabled(mut self, disabled: bool) -> Self` | Disabled (skipped by keyboard navigation). |
+| `fn wrap(mut self, f: impl Fn(gpui::Stateful<gpui::Div>) -> gpui::Stateful<gpui::Div> + 'static) -> Self` | Wrap the trigger element (drag handles, layout probes). |
 
 ### TabsContent
 
@@ -77,4 +81,13 @@ A panel shown while its `value` is selected (web `TabsContent`).
 | Method | Description |
 | --- | --- |
 | `fn new(value: impl Into<SharedString>, child: impl IntoElement) -> Self` | Panel for `value`. |
+
+### TabsVariant
+
+Visual density of a `Tabs` list.
+
+| Variant | Description |
+| --- | --- |
+| `Default` | Web tabs: `captionLg`, padded triggers, a 1px list rule and a sliding 2px brand underline, `gap-medium` above the panel. |
+| `Tool` | Compact tool-panel strip (Panel Group): `captionMd`, `panel_header_height`, a hairline rule, no gap, the panel fills the remaining height. Trailing actions sit at the end of the list. |
 

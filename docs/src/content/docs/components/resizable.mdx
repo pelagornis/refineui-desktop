@@ -15,9 +15,9 @@ Panel group with draggable separators.
 
 ## Usage
 
-- Sizes are percentages (`default_size` 50, `min_size` 10, `max_size` 100); a drag moves the boundary between the two neighbours within both limits.
-- `with_handle(true)` draws the 4×32 grip; the 12px hit area has no rule. Arrow keys move 2% (Shift 10%), Home / End jump to the limits.
-- `size(pct)` controls a panel; `on_layout` reports sizes when a drag or key resize settles.
+- Sizes are percentages (`default_size` 50, `min_size` 10, `max_size` 100); a drag moves the boundary between the two neighbours within both limits. Workspace callers can also use `.size_px` / `.min_px` / `.max_px` and `.flex()` so a dock keeps a pixel width and the center takes the leftover space.
+- `with_handle(true)` draws the 4×32 grip; the 12px hit area has no rule. Split View paints its divider beside / below the grip. `ResizableHandleStyle::Rule` is the dock hairline (no stolen space, thickens on hover); `.quiet(true)` and `.align(..)` match a dock edge. Arrow keys move 2% (Shift 10%), or `.keyboard(ResizableKeyboard::Pixels { .. })` for 8 / 40 px. Home / End jump to the limits; `.on_reset` handles double-click.
+- `size(pct)` or `size_px` controls a panel; `on_layout` reports sizes when a drag or key resize settles; `on_resize` reports them live during a drag (Split View and Dock Area persist through it).
 
 ```rust
 use refineui::prelude::*;
@@ -53,7 +53,9 @@ Panel group (web `ResizablePanelGroup`).
 | `fn vertical(self) -> Self` | Stack panels vertically. |
 | `fn panel(mut self, p: ResizablePanel) -> Self` | Append a panel. |
 | `fn handle(mut self, h: ResizableHandle) -> Self` | Append a handle (between two panels). |
-| `fn on_layout(mut self, f: impl Fn(&[f32], &mut Window, &mut App) + 'static) -> Self` | Called after a drag / key resize settles with every panel's size (%). |
+| `fn on_layout(mut self, f: impl Fn(&[f32], &mut Window, &mut App) + 'static) -> Self` | Called after a drag / key resize settles with every panel's size (% in a percent group, px for pixel panels and 0 for flex panels in a mixed group). |
+| `fn on_resize(mut self, f: impl Fn(&[f32], &mut Window, &mut App) + 'static) -> Self` | Called on every drag move (and on keyboard) with the same payload as `Self::on_layout`. Workspace layouts use this to persist live ratios. |
+| `fn keyboard(mut self, k: ResizableKeyboard) -> Self` | Keyboard nudge unit (default: 2% / 10%). |
 
 ### ResizablePanel
 
@@ -66,6 +68,10 @@ One panel in a `ResizablePanelGroup`.
 | `fn min_size(mut self, pct: f32) -> Self` | Minimum size (%). |
 | `fn max_size(mut self, pct: f32) -> Self` | Maximum size (%). |
 | `fn size(mut self, pct: f32) -> Self` | Controlled size (%). Applied whenever the value changes (drags in between move freely; report them back through `on_layout`). |
+| `fn min_px(mut self, px: f32) -> Self` | Minimum size in pixels (converted to a percent once the group is measured; used by Split View). |
+| `fn max_px(mut self, px: f32) -> Self` | Maximum size in pixels. |
+| `fn size_px(mut self, px: f32) -> Self` | Controlled size in pixels (a dock). The panel no longer shares a percentage of the group; leftover space goes to `Self::flex` panels. |
+| `fn flex(mut self) -> Self` | Take leftover space after pixel-sized panels (the workspace center). |
 | `fn child(mut self, el: impl IntoElement) -> Self` | Panel content. |
 
 ### ResizableHandle
@@ -75,8 +81,12 @@ Separator between two panels.
 | Method | Description |
 | --- | --- |
 | `fn new() -> Self` | Invisible hit area. |
-| `fn with_handle(mut self, on: bool) -> Self` | Draw the center pill. |
+| `fn with_handle(mut self, on: bool) -> Self` | Draw the center pill (Grip style). |
 | `fn disabled(mut self, disabled: bool) -> Self` | Disable dragging (`opacity: 0.5`, no pointer). |
+| `fn style(mut self, style: ResizableHandleStyle) -> Self` | Hairline rule (workspace) or web grip (default). |
+| `fn quiet(mut self, quiet: bool) -> Self` | No hairline at rest (the container already draws a border). |
+| `fn align(mut self, align: ResizableHandleAlign) -> Self` | Hit area placement for `ResizableHandleStyle::Rule`. |
+| `fn on_reset(mut self, f: impl Fn(&mut Window, &mut App) + 'static) -> Self` | Double-click (Split View equal-reset, Dock default size). |
 
 ### ResizableOrientation
 
@@ -86,4 +96,32 @@ Group direction.
 | --- | --- |
 | `Horizontal` | Panels side by side (vertical handles, `col-resize`). |
 | `Vertical` | Panels stacked (horizontal handles, `row-resize`). |
+
+### ResizableHandleStyle
+
+Visual treatment of a `ResizableHandle`.
+
+| Variant | Description |
+| --- | --- |
+| `Grip` | Web: 12px hit area, optional 4×32 grip pill. |
+| `Rule` | Workspace: a hairline that thickens on hover, overlaid so it does not steal space from the panels. |
+
+### ResizableHandleAlign
+
+Where a rule handle's hit area sits relative to the boundary.
+
+| Variant | Description |
+| --- | --- |
+| `Center` | Centered on the boundary (between two panes). |
+| `Start` | After the boundary (line at the start) — e.g. a right dock's edge. |
+| `End` | Before the boundary (line at the end) — e.g. a left dock's edge. |
+
+### ResizableKeyboard
+
+How keyboard nudges are measured.
+
+| Variant | Description |
+| --- | --- |
+| `Percent { .. }` | Percent of the group (web: 2 / 10). |
+| `Pixels { .. }` | Pixels (workspace Split View: 8 / 40). |
 

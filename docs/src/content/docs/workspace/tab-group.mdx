@@ -19,6 +19,7 @@ A tab bar of open documents over the active one (dirty, pinned and preview tabs)
 - `TabBar::new(id, group)` is the strip: `surfaceSunken` bar, the active tab in `backgroundPrimary` with a 2px brand line on top while `.focused(true)` (`borderStrong` otherwise). Tabs activate on mouse-down, middle-click closes, and the close button shows on the active and hovered tab.
 - Right-click opens the tab menu; its choices come back as `TabCommand`s through `on_command`. Tabs drag (`TabDrag`, with a preview chip) to reorder within the bar (`on_drop` gets the slot) or onto another group.
 - When the tabs overflow, the strip scrolls (keeping the active tab in view) and a chevron lists every tab. The strip is one Tab stop: ← / → activate the neighbour, Home / End the ends.
+- Document features (dirty, pin, preview, overflow, close, context menu, drop-to-split) go past what `Tabs` covers, so Tab Group is not a thin `Tabs` wrapper; it shares the roving-keyboard helper and the sliding brand underline pattern.
 - `TabGroup::new(id).bar(bar).child(editor)` adds the content. While a tab is dragged over it a drop zone shows where it lands: the middle joins the group, an edge splits it (`on_zone_drop` gets the `DockZone`).
 
 ```rust

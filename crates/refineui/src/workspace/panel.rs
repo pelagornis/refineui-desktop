@@ -28,7 +28,10 @@ use crate::motion::{
     TrackInteraction, child_id, focus_visible, probe, use_focus_handle, use_interaction,
     use_layout_probe,
 };
-use crate::{ActiveTheme, DragPreview, DropIndicator, Icon, IconName, IconSize, StyledExt};
+use crate::{
+    ActiveTheme, Collapsible, DragPreview, DropIndicator, Icon, IconName, IconSize, StyledExt,
+    Tabs, TabsContent, TabsTrigger, TabsVariant,
+};
 
 /// Drag payload of a panel tab / header.
 #[derive(Clone, Debug, PartialEq)]
@@ -232,13 +235,9 @@ impl RenderOnce for Panel {
                     .children(self.actions),
             );
         if self.collapsible {
-            let t1 = toggle.clone();
             let t2 = toggle.clone();
-            header = header
-                .track_focus(&focus)
-                .cursor_action()
-                .on_click(move |_, w, cx| t1(!collapsed, w, cx))
-                .on_key_down(move |e: &KeyDownEvent, w, cx| {
+            header = header.track_focus(&focus).cursor_action().on_key_down(
+                move |e: &KeyDownEvent, w, cx| {
                     let next = match e.keystroke.key.as_str() {
                         "enter" | "space" => !collapsed,
                         "left" => true,
@@ -249,31 +248,59 @@ impl RenderOnce for Panel {
                     if next != collapsed {
                         t2(next, w, cx);
                     }
-                });
+                },
+            );
         }
         if let Some(drag) = self.drag {
             header = panel_draggable(header.cursor_role(CursorRole::Grab), drag);
         }
 
-        div()
-            .id(self.id)
+        let body = div()
+            .flex_1()
+            .min_h_0()
+            .overflow_hidden()
             .flex()
             .flex_col()
-            .min_h_0()
-            .when(self.fill && !collapsed, |d| d.flex_1())
-            .when(!self.fill || collapsed, |d| d.flex_none())
-            .child(header)
-            .when(!collapsed, |d| {
-                d.child(
-                    div()
-                        .flex_1()
-                        .min_h_0()
-                        .overflow_hidden()
-                        .flex()
-                        .flex_col()
-                        .children(self.content),
-                )
-            })
+            .children(self.content)
+            .into_any_element();
+        let frame = |child: AnyElement| {
+            div()
+                .id(self.id.clone())
+                .flex()
+                .flex_col()
+                .min_h_0()
+                .when(self.fill && !collapsed, |d| d.flex_1())
+                .when(!self.fill || collapsed, |d| d.flex_none())
+                .child(child)
+        };
+        if self.collapsible {
+            let toggle = toggle.clone();
+            frame(
+                Collapsible::new(child_id(&self.id, "disclose"), header, {
+                    let body = std::rc::Rc::new(std::cell::RefCell::new(Some(body)));
+                    move |_, _| {
+                        body.borrow_mut()
+                            .take()
+                            .unwrap_or_else(|| div().into_any_element())
+                    }
+                })
+                .open(!collapsed)
+                .fill(self.fill)
+                .on_open_change(move |open, w, cx| toggle(!*open, w, cx))
+                .into_any_element(),
+            )
+        } else {
+            frame(
+                div()
+                    .flex()
+                    .flex_col()
+                    .min_h_0()
+                    .when(self.fill, |d| d.flex_1())
+                    .child(header)
+                    .child(body)
+                    .into_any_element(),
+            )
+        }
     }
 }
 
@@ -552,146 +579,54 @@ impl RenderOnce for PanelGroup {
 
         match self.mode {
             PanelGroupMode::Tabs => {
-                let focus = use_focus_handle(&child_id(&self.id, "strip"), 0, window, cx);
-                let ring = focus.is_focused(window) && focus_visible(cx);
-                let ids: Vec<String> = self.entries.iter().map(|e| e.id.clone()).collect();
-                let on_key = self.on_activate.clone();
-                let mut tabs: Vec<AnyElement> = Vec::new();
-                let mut body = None;
-                let mut panel_actions = Vec::new();
+                let active_id = active.and_then(|i| self.entries.get(i).map(|e| e.id.clone()));
+                let on_act = self.on_activate.clone();
+                let mut tabs = Tabs::new(child_id(&self.id, "tabs")).variant(TabsVariant::Tool);
+                if let Some(v) = &active_id {
+                    tabs = tabs.value(v.clone());
+                }
+                if let Some(f) = on_act {
+                    tabs = tabs.on_value_change(move |v, w, cx| f(v.as_ref(), w, cx));
+                }
+                let mut trailing: Vec<AnyElement> = Vec::new();
                 for (ix, e) in self.entries.into_iter().enumerate() {
                     let is_active = Some(ix) == active;
-                    let tab_id = ElementId::NamedChild(
-                        Box::new(self.id.clone()),
-                        format!("tab:{}", e.id).into(),
-                    );
-                    let (st, hi) = use_interaction(&tab_id, window, cx);
-                    let on_act = self.on_activate.clone();
-                    let pid = e.id.clone();
-                    let fg = if is_active || hi.hovered {
-                        c.foreground_primary
-                    } else {
-                        c.foreground_secondary
+                    let drag = PanelDrag {
+                        panel: e.id.clone(),
+                        title: e.title.clone(),
+                        icon: e.icon,
+                        from: side,
                     };
-                    let tab = div()
-                        .id(tab_id)
-                        .relative()
-                        .flex_none()
-                        .h_full()
-                        .px(px(spacing::SMALL))
-                        .flex()
-                        .items_center()
-                        .gap(px(spacing::XX_SMALL))
-                        .text_style_token(role::CAPTION_MD)
-                        .font_weight(if is_active {
-                            FontWeight::SEMIBOLD
-                        } else {
-                            FontWeight::NORMAL
-                        })
-                        .text_color(fg)
-                        .cursor_role(CursorRole::Action)
-                        .track_interaction(&st)
-                        .child(probe(&measure, Some(ix)))
-                        .when_some(e.icon, |d, icon| {
-                            d.child(Icon::new(icon).size(IconSize::XSmall).color(fg))
-                        })
-                        .child(e.title.clone())
-                        .when(is_active, |d| {
-                            d.child(
-                                div()
-                                    .absolute()
-                                    .left(px(spacing::SMALL))
-                                    .right(px(spacing::SMALL))
-                                    .bottom_0()
-                                    .h(px(stroke::THICK))
-                                    .rounded_full()
-                                    .bg(c.background_brand),
-                            )
-                        })
-                        .on_click(move |_, w, cx| {
-                            if let Some(f) = &on_act {
-                                f(&pid, w, cx);
-                            }
+                    let measure = measure.clone();
+                    let mut trigger =
+                        TabsTrigger::new(e.id.clone(), e.title.clone()).wrap(move |el| {
+                            panel_draggable(el.child(probe(&measure, Some(ix))), drag.clone())
                         });
-                    let tab = panel_draggable(
-                        tab,
-                        PanelDrag {
-                            panel: e.id.clone(),
-                            title: e.title.clone(),
-                            icon: e.icon,
-                            from: side,
-                        },
-                    );
-                    tabs.push(tab.into_any_element());
-                    if is_active {
-                        body = e.content;
-                        panel_actions = e.actions;
+                    if let Some(icon) = e.icon {
+                        trigger = trigger.icon(icon);
                     }
+                    tabs = tabs.trigger(trigger);
+                    if is_active {
+                        trailing.extend(e.actions);
+                    }
+                    let content = e.content.unwrap_or_else(|| div().into_any_element());
+                    tabs = tabs.content(TabsContent::new(e.id, content));
+                }
+                trailing.extend(self.actions);
+                for a in trailing {
+                    tabs = tabs.trailing(a);
                 }
                 div()
                     .id(self.id.clone())
                     .size_full()
+                    .relative()
                     .flex()
                     .flex_col()
-                    .child(
-                        div()
-                            .id(child_id(&self.id, "strip"))
-                            .relative()
-                            .flex_none()
-                            .h(px(m.panel_header_height))
-                            .flex()
-                            .items_center()
-                            .px(px(spacing::XX_SMALL))
-                            .border_b(px(stroke::HAIRLINE))
-                            .border_color(c.border_subtle)
-                            .track_focus(&focus)
-                            .when(ring, |d| d.shadow(theme.focus_ring()))
-                            .on_key_down(move |ev: &KeyDownEvent, w, cx| {
-                                let Some(a) = active else { return };
-                                let next = match ev.keystroke.key.as_str() {
-                                    "left" => a.checked_sub(1),
-                                    "right" => (a + 1 < ids.len()).then_some(a + 1),
-                                    "home" => Some(0),
-                                    "end" => ids.len().checked_sub(1),
-                                    _ => return,
-                                };
-                                cx.stop_propagation();
-                                if let (Some(nx), Some(f)) = (next, &on_key) {
-                                    f(&ids[nx], w, cx);
-                                }
-                            })
-                            .on_drag_move::<PanelDrag>(track)
-                            .on_drop::<PanelDrag>(drop)
-                            .child(probe(&measure, None))
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .h_full()
-                                    .flex()
-                                    .overflow_hidden()
-                                    .children(tabs),
-                            )
-                            .child(
-                                div()
-                                    .flex_none()
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(spacing::XX_SMALL))
-                                    .children(panel_actions)
-                                    .children(self.actions),
-                            )
-                            .children(indicator),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_h_0()
-                            .overflow_hidden()
-                            .flex()
-                            .flex_col()
-                            .children(body),
-                    )
+                    .on_drag_move::<PanelDrag>(track)
+                    .on_drop::<PanelDrag>(drop)
+                    .child(probe(&measure, None))
+                    .child(tabs)
+                    .children(indicator)
                     .into_any_element()
             }
             PanelGroupMode::Stack => {

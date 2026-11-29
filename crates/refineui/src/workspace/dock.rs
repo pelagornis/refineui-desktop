@@ -7,11 +7,14 @@
 //!   Maximize / Restore and Hide buttons. Dropping a [`PanelDrag`] on the
 //!   dock appends it (the strip itself reports precise slots); while a
 //!   panel drag hovers, the dock tints `backgroundBrandSubtle`.
-//! * [`DockArea`] — center + docks. While a panel is being dragged, edge
-//!   drop zones appear along the center's left, right and bottom edges so
-//!   a panel can go to a hidden dock. `.zoomed(side)` fills the area with
-//!   that dock. Inside an [`crate::ApplicationShell`] pass it to
-//!   `.workspace(area)` so the docks become F6 regions.
+//! * [`DockArea`] — center + docks, laid out with nested [`super::SplitView`]s
+//!   (pixel-sized docks and a flex center, SplitView grip handles). While a
+//!   panel is being dragged, edge drop zones appear along the center's
+//!   left, right and bottom edges so a panel can go to a hidden dock.
+//!   `.zoomed(side)` fills the area with that dock. Inside an
+//!   [`crate::ApplicationShell`] pass it to `.workspace(area)` so the
+//!   docks become F6 regions; the shell then sizes the docks and each
+//!   Dock draws its own rule handle.
 
 use std::rc::Rc;
 
@@ -19,14 +22,16 @@ use gpui::{
     AnyElement, App, ElementId, IntoElement, ParentElement, RenderOnce, Styled, Window, div,
     prelude::*, px,
 };
-use refineui_foundation::{radius, spacing, stroke, typography::role};
+use refineui_foundation::{spacing, stroke, typography::role};
 
 use super::is_dragging;
 use super::layout::{DockSide, SplitAxis};
 use super::panel::{PanelDrag, PanelGroup};
-use super::split_view::{HandleAlign, ResizeDrag, ResizeHandle, hold_resize_cursor};
+use super::split_view::{
+    HandleAlign, ResizeDrag, ResizeHandle, SplitPaneSize, SplitView, hold_resize_cursor,
+};
 use crate::motion::child_id;
-use crate::{ActiveTheme, Button, ButtonVariant, ControlSize, IconName, StyledExt};
+use crate::{ActiveTheme, Button, IconName, StyledExt, drop_target_plate, drop_target_wash};
 
 type SizeHandler = Rc<dyn Fn(f32, &mut Window, &mut App)>;
 type Action = Rc<dyn Fn(&mut Window, &mut App)>;
@@ -56,6 +61,8 @@ pub struct Dock {
     on_zoom: Option<Action>,
     on_hide: Option<Action>,
     on_drop: Option<PanelDropHandler>,
+    /// When false the parent (a Resizable Dock Area) owns the edge handle.
+    edge_handle: bool,
 }
 
 impl Dock {
@@ -78,6 +85,7 @@ impl Dock {
             on_zoom: None,
             on_hide: None,
             on_drop: None,
+            edge_handle: true,
         }
     }
 
@@ -155,10 +163,9 @@ impl Dock {
 
 impl RenderOnce for Dock {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let c = cx.theme().colors;
         let side = self.side;
         let (min, max, size) = (self.min, self.max, self.size);
-        let tint = c.background_brand_subtle;
+        let wash = drop_target_wash(cx);
         let dragging_panel = is_dragging::<PanelDrag>(cx);
 
         let mut group = self.group;
@@ -171,9 +178,7 @@ impl RenderOnce for Dock {
             let mut g = g;
             if let Some(f) = self.on_zoom.clone() {
                 g = g.action(
-                    Button::icon_only(child_id(&self.id, "zoom"), IconName::FullScreenMaximize)
-                        .variant(ButtonVariant::Ghost)
-                        .size(ControlSize::Small)
+                    Button::ghost_icon(child_id(&self.id, "zoom"), IconName::FullScreenMaximize)
                         .selected(self.zoomed)
                         .tooltip(zoom_label)
                         .on_click(move |_, w, cx| f(w, cx)),
@@ -181,9 +186,7 @@ impl RenderOnce for Dock {
             }
             if let Some(f) = self.on_hide.clone() {
                 g = g.action(
-                    Button::icon_only(child_id(&self.id, "hide"), IconName::Dismiss)
-                        .variant(ButtonVariant::Ghost)
-                        .size(ControlSize::Small)
+                    Button::dismiss(child_id(&self.id, "hide"))
                         .tooltip("Hide panel")
                         .on_click(move |_, w, cx| f(w, cx)),
                 );
@@ -204,11 +207,13 @@ impl RenderOnce for Dock {
             root = root
                 .on_drop::<PanelDrag>(move |d, w, cx| f(d, w, cx))
                 .when(dragging_panel, |d| {
-                    d.drag_over::<PanelDrag>(move |s, _, _, _| s.bg(tint.opacity(0.6)))
+                    d.drag_over::<PanelDrag>(move |s, _, _, _| s.bg(wash))
                 });
         }
 
-        if let (Some(on_resize), false) = (self.on_resize.clone(), self.zoomed) {
+        if let (Some(on_resize), false, true) =
+            (self.on_resize.clone(), self.zoomed, self.edge_handle)
+        {
             let axis = if side == DockSide::Bottom {
                 SplitAxis::Vertical
             } else {
@@ -366,6 +371,7 @@ impl DockArea {
             .children(center_el);
         if let (true, Some(f)) = (show_edges, edge) {
             let c = cx.theme().colors;
+            let wash = drop_target_wash(cx);
             for side in DockSide::ALL {
                 let f = f.clone();
                 let zone = div()
@@ -377,12 +383,7 @@ impl DockArea {
                     .p(px(spacing::XX_SMALL))
                     .on_drop::<PanelDrag>(move |d, w, cx| f(d, side, w, cx))
                     .child(
-                        div()
-                            .size_full()
-                            .rounded(px(radius::LARGE))
-                            .border(px(stroke::THIN))
-                            .border_dashed()
-                            .border_color(c.border_focus.opacity(0.6))
+                        drop_target_plate(cx)
                             .flex()
                             .items_center()
                             .justify_center()
@@ -394,7 +395,7 @@ impl DockArea {
                                 DockSide::Bottom => "Bottom dock",
                             }),
                     )
-                    .drag_over::<PanelDrag>(move |s, _, _, _| s.bg(c.background_brand_subtle));
+                    .drag_over::<PanelDrag>(move |s, _, _, _| s.bg(wash));
                 let zone = match side {
                     DockSide::Left => zone.left_0().top_0().bottom(px(EDGE_ZONE)).w(px(EDGE_ZONE)),
                     DockSide::Right => zone
@@ -420,72 +421,168 @@ impl DockArea {
 /// Thickness of a [`DockArea`] edge drop zone, px.
 pub const EDGE_ZONE: f32 = 56.;
 
+fn wrap_side_dock(el: AnyElement, start_border: bool, cx: &App) -> AnyElement {
+    let c = cx.theme().colors;
+    let hair = px(stroke::HAIRLINE);
+    let (fill, layer) = crate::material::chrome(crate::SurfaceKind::Sidebar, c.surface_sunken, cx);
+    let mut d = div()
+        .relative()
+        .size_full()
+        .overflow_hidden()
+        .bg(fill)
+        .children(layer)
+        .border_color(c.border_subtle)
+        .child(el);
+    d = if start_border {
+        d.border_l(hair)
+    } else {
+        d.border_r(hair)
+    };
+    d.into_any_element()
+}
+
+impl Dock {
+    fn take_slot(mut self) -> (AnyElement, f32, f32, f32, Option<f32>, Option<SizeHandler>) {
+        self.edge_handle = false;
+        let size = self.size;
+        let min = self.min;
+        let max = self.max;
+        let default_size = self.default_size;
+        let on_resize = self.on_resize.clone();
+        (
+            self.into_any_element(),
+            size,
+            min,
+            max,
+            default_size,
+            on_resize,
+        )
+    }
+}
+
 impl RenderOnce for DockArea {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let c = cx.theme().colors;
-        let hair = px(stroke::HAIRLINE);
         let id = self.id.clone();
-        let parts = self.into_parts(cx);
+        // Zoom still goes through into_parts so edge zones and shell-style
+        // filling stay in one place.
+        if self.zoomed.is_some() {
+            let parts = self.into_parts(cx);
+            return div()
+                .id(id)
+                .size_full()
+                .flex()
+                .bg(c.background_primary)
+                .child(parts.center)
+                .into_any_element();
+        }
+
+        // Nested SplitViews: pixel docks + flex center, quiet rule handles.
+        let left = self.left.map(|d| {
+            let (el, size, min, max, default, on_resize) = d.take_slot();
+            (
+                wrap_side_dock(el, false, cx),
+                size,
+                min,
+                max,
+                default,
+                on_resize,
+            )
+        });
+        let right = self.right.map(|d| {
+            let (el, size, min, max, default, on_resize) = d.take_slot();
+            (
+                wrap_side_dock(el, true, cx),
+                size,
+                min,
+                max,
+                default,
+                on_resize,
+            )
+        });
+        let bottom = self.bottom.map(|d| d.take_slot());
+
+        let mut rest = DockArea::new(id.clone());
+        rest.center = self.center;
+        rest.on_edge_drop = self.on_edge_drop;
+        let center = rest.into_parts(cx).center;
+
+        let mut row = SplitView::horizontal(child_id(&id, "row"));
+        let mut row_cbs: Vec<(usize, Option<SizeHandler>)> = Vec::new();
+        let mut ix = 0usize;
+        if let Some((el, size, min, max, default, on_resize)) = left {
+            let mut size_spec = SplitPaneSize::pixels(size, min, max);
+            if let Some(d) = default {
+                size_spec = SplitPaneSize::pixels_with_default(size, min, max, d);
+            }
+            row = row.pane(el, size_spec);
+            row_cbs.push((ix, on_resize));
+            ix += 1;
+        }
+        row = row.pane(center, SplitPaneSize::Flex);
+        ix += 1;
+        if let Some((el, size, min, max, default, on_resize)) = right {
+            let mut size_spec = SplitPaneSize::pixels(size, min, max);
+            if let Some(d) = default {
+                size_spec = SplitPaneSize::pixels_with_default(size, min, max, d);
+            }
+            row = row.pane(el, size_spec);
+            row_cbs.push((ix, on_resize));
+        }
+        if !row_cbs.is_empty() {
+            let cbs = row_cbs.clone();
+            let reset_cbs = row_cbs;
+            row = row
+                .on_resize(move |sizes, w, cx| {
+                    for (i, cb) in &cbs {
+                        if let Some(cb) = cb {
+                            cb(sizes[*i], w, cx);
+                        }
+                    }
+                })
+                .on_pane_reset(move |i, default, w, cx| {
+                    for (ix, cb) in &reset_cbs {
+                        if *ix == i
+                            && let Some(cb) = cb
+                        {
+                            cb(default, w, cx);
+                        }
+                    }
+                });
+        }
+
+        let mut col = SplitView::vertical(child_id(&id, "col"));
+        col = col.pane(row, SplitPaneSize::Flex);
+        if let Some((el, size, min, max, default, on_resize)) = bottom {
+            let wrapped = div()
+                .size_full()
+                .overflow_hidden()
+                .child(el)
+                .into_any_element();
+            let mut size_spec = SplitPaneSize::pixels(size, min, max);
+            if let Some(d) = default {
+                size_spec = SplitPaneSize::pixels_with_default(size, min, max, d);
+            }
+            col = col.pane(wrapped, size_spec);
+            if let Some(cb) = on_resize {
+                let live = cb.clone();
+                col = col
+                    .on_resize(move |sizes, w, cx| {
+                        if let Some(v) = sizes.last() {
+                            live(*v, w, cx);
+                        }
+                    })
+                    .on_pane_reset(move |_i, default, w, cx| cb(default, w, cx));
+            }
+        }
+
         div()
             .id(id)
             .size_full()
             .flex()
             .bg(c.background_primary)
-            .children(parts.left.map(|(e, s)| {
-                div()
-                    .flex_none()
-                    .w(px(s))
-                    .h_full()
-                    .overflow_hidden()
-                    .map(|d| {
-                        let (fill, layer) = crate::material::chrome(
-                            crate::SurfaceKind::Sidebar,
-                            c.surface_sunken,
-                            cx,
-                        );
-                        d.relative().bg(fill).children(layer)
-                    })
-                    .border_r(hair)
-                    .border_color(c.border_subtle)
-                    .child(e)
-            }))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .h_full()
-                    .flex()
-                    .flex_col()
-                    .child(div().flex_1().min_h_0().child(parts.center))
-                    .children(parts.bottom.map(|(e, s)| {
-                        div()
-                            .flex_none()
-                            .h(px(s))
-                            .w_full()
-                            .overflow_hidden()
-                            .border_t(hair)
-                            .border_color(c.border_subtle)
-                            .child(e)
-                    })),
-            )
-            .children(parts.right.map(|(e, s)| {
-                div()
-                    .flex_none()
-                    .w(px(s))
-                    .h_full()
-                    .overflow_hidden()
-                    .map(|d| {
-                        let (fill, layer) = crate::material::chrome(
-                            crate::SurfaceKind::Sidebar,
-                            c.surface_sunken,
-                            cx,
-                        );
-                        d.relative().bg(fill).children(layer)
-                    })
-                    .border_l(hair)
-                    .border_color(c.border_subtle)
-                    .child(e)
-            }))
+            .child(col)
+            .into_any_element()
     }
 }
 

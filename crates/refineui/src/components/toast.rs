@@ -245,12 +245,10 @@ impl RenderOnce for Toast {
                     })
                     .when_some(close, |d, f| {
                         d.child(
-                            Button::icon_only(
-                                ElementId::NamedChild(Box::new(parent), "close".into()),
-                                IconName::Dismiss,
-                            )
-                            .variant(ButtonVariant::Ghost)
-                            .size(ControlSize::Small)
+                            Button::dismiss(ElementId::NamedChild(
+                                Box::new(parent),
+                                "close".into(),
+                            ))
                             .on_click(move |_, w, cx| f(w, cx)),
                         )
                     }),

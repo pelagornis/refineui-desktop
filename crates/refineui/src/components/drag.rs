@@ -15,8 +15,9 @@
 //! * [`DropIndicator`] — the insertion line between rows / tabs: 2px
 //!   `borderFocus` with a 6px ring cap at the leading end.
 //! * [`DropZone`] — pane overlay highlighting where a docking drop lands
-//!   ([`crate::interaction::dnd::DockZone`]): `backgroundBrandSubtle` fill
-//!   with a hairline `borderFocus` outline over the target half / whole.
+//!   ([`crate::interaction::dnd::DockZone`]): shared [`drop_target_plate`]
+//!   (`backgroundBrandSubtle` wash + thick `borderFocus`) over the target
+//!   half / whole. Dock edge strips paint with the same plate.
 
 use gpui::{
     App, Context, ElementId, IntoElement, ParentElement, Render, RenderOnce, SharedString, Styled,
@@ -247,6 +248,26 @@ impl RenderOnce for DropIndicator {
     }
 }
 
+/// Shared drop-target plate: brand wash + focus border.
+///
+/// [`DropZone`] and dock edge strips use this so every drop surface paints
+/// the same way. Callers size / position the returned div.
+pub fn drop_target_plate(cx: &App) -> gpui::Div {
+    let c = cx.theme().colors;
+    div()
+        .size_full()
+        .rounded(px(radius::LARGE))
+        .bg(c.background_brand_subtle.opacity(0.7))
+        .border(px(stroke::THICK))
+        .border_color(c.border_focus)
+}
+
+/// Hover wash while a payload sits over a drop surface (matches
+/// [`drop_target_plate`] opacity).
+pub fn drop_target_wash(cx: &App) -> gpui::Hsla {
+    cx.theme().colors.background_brand_subtle.opacity(0.7)
+}
+
 /// Docking overlay: put it as the last child of a `relative` pane; it
 /// highlights where a drop at `zone` lands (`None` hides it).
 #[derive(IntoElement)]
@@ -263,23 +284,18 @@ impl DropZone {
 
 impl RenderOnce for DropZone {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let c = cx.theme().colors;
         let Some(zone) = self.zone else {
             return div();
         };
         let (x, y, w, h) = dock_zone_fraction(zone);
         div().absolute().inset_0().p(px(spacing::XX_SMALL)).child(
             div().relative().size_full().child(
-                div()
+                drop_target_plate(cx)
                     .absolute()
                     .left(relative(x))
                     .top(relative(y))
                     .w(relative(w))
-                    .h(relative(h))
-                    .rounded(px(radius::LARGE))
-                    .bg(c.background_brand_subtle.opacity(0.7))
-                    .border(px(stroke::THICK))
-                    .border_color(c.border_focus),
+                    .h(relative(h)),
             ),
         )
     }

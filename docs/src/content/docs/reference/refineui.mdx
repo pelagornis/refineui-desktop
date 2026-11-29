@@ -9,7 +9,7 @@ sidebar:
 
 The desktop component library: theme, components, interaction, shell, workspace, platform adapters, motion and (feature `material`) the material glue.
 
-1429 public items in 103 modules. Items in private modules are reached through the re-exports in `lib.rs` (`refineui::prelude::*` for apps). Full signatures: `cargo doc -p refineui --all-features --open`.
+1459 public items in 103 modules. Items in private modules are reached through the re-exports in `lib.rs` (`refineui::prelude::*` for apps). Full signatures: `cargo doc -p refineui --all-features --open`.
 
 
 ## `crate root`
@@ -62,6 +62,7 @@ Source: `crates/refineui/src/components/accordion.rs`
 | `Accordion::size` | method | Size (`sm \| md \| lg`). |
 | `Collapsible` | struct | Headless show / hide region (web `Collapsible`): click `trigger` to toggle |
 | `Collapsible::new` | method | New collapsible region. |
+| `Collapsible::fill` | method | Grow to fill leftover space when open (stacked panels). |
 | `Collapsible::open` | method | Controlled open state. |
 | `Collapsible::default_open` | method | Initial state when uncontrolled. |
 | `Collapsible::on_open_change` | method | Called with the requested state. |
@@ -169,6 +170,8 @@ Source: `crates/refineui/src/components/button.rs`
 | `Button` | struct | A push button. Focusable (Tab), activates on click, Enter or Space. |
 | `Button::new` | method | Labelled button. |
 | `Button::icon_only` | method | Icon-only button (web `layout="icon"`). Give it a `Self::tooltip` for accessibility. |
+| `Button::ghost_icon` | method | Ghost icon-only chrome control (panel headers, overlays, tool windows). |
+| `Button::dismiss` | method | Dismiss / close: ghost `sm` with the dismiss glyph (web `DialogClose`). |
 | `Button::variant` | method | Visual variant. |
 | `Button::size` | method | Control size. |
 | `Button::icon` | method | Leading icon. |
@@ -504,6 +507,8 @@ Source: `crates/refineui/src/components/drag.rs`
 | `DropIndicator` | struct | Insertion line between rows (vertical lists) or tabs (horizontal strips). |
 | `DropIndicator::between_rows` | method | Line for a vertical list (horizontal line between rows). |
 | `DropIndicator::between_tabs` | method | Line for a horizontal strip (vertical line between tabs). |
+| `drop_target_plate` | fn | Shared drop-target plate: brand wash + focus border. |
+| `drop_target_wash` | fn | Hover wash while a payload sits over a drop surface (matches |
 | `DropZone` | struct | Docking overlay: put it as the last child of a `relative` pane; it |
 | `DropZone::new` | method | Overlay for `zone`. |
 
@@ -812,24 +817,38 @@ Source: `crates/refineui/src/components/resizable.rs`
 | Item | Kind | Summary |
 | --- | --- | --- |
 | `ResizableOrientation` | enum | Group direction. |
+| `ResizableKeyboard` | enum | How keyboard nudges are measured. |
 | `ResizablePanel` | struct | One panel in a `ResizablePanelGroup`. |
 | `ResizablePanel::new` | method | New panel: `defaultSize` 50, `minSize` 10, `maxSize` 100. |
 | `ResizablePanel::default_size` | method | Initial size (% of the group). |
 | `ResizablePanel::min_size` | method | Minimum size (%). |
 | `ResizablePanel::max_size` | method | Maximum size (%). |
 | `ResizablePanel::size` | method | Controlled size (%). Applied whenever the value changes (drags in |
+| `ResizablePanel::min_px` | method | Minimum size in pixels (converted to a percent once the group is |
+| `ResizablePanel::max_px` | method | Maximum size in pixels. |
+| `ResizablePanel::size_px` | method | Controlled size in pixels (a dock). The panel no longer shares a |
+| `ResizablePanel::flex` | method | Take leftover space after pixel-sized panels (the workspace center). |
 | `ResizablePanel::child` | method | Panel content. |
+| `ResizableHandleStyle` | enum | Visual treatment of a `ResizableHandle`. |
+| `ResizableHandleAlign` | enum | Where a rule handle's hit area sits relative to the boundary. |
 | `ResizableHandle` | struct | Separator between two panels. |
 | `ResizableHandle::new` | method | Invisible hit area. |
-| `ResizableHandle::with_handle` | method | Draw the center pill. |
+| `ResizableHandle::with_handle` | method | Draw the center pill (Grip style). |
 | `ResizableHandle::disabled` | method | Disable dragging (`opacity: 0.5`, no pointer). |
+| `ResizableHandle::style` | method | Hairline rule (workspace) or web grip (default). |
+| `ResizableHandle::quiet` | method | No hairline at rest (the container already draws a border). |
+| `ResizableHandle::align` | method | Hit area placement for `ResizableHandleStyle::Rule`. |
+| `ResizableHandle::on_reset` | method | Double-click (Split View equal-reset, Dock default size). |
 | `ResizablePanelGroup` | struct | Panel group (web `ResizablePanelGroup`). |
 | `ResizablePanelGroup::new` | method | New horizontal group. |
 | `ResizablePanelGroup::orientation` | method | Direction. |
 | `ResizablePanelGroup::vertical` | method | Stack panels vertically. |
 | `ResizablePanelGroup::panel` | method | Append a panel. |
 | `ResizablePanelGroup::handle` | method | Append a handle (between two panels). |
-| `ResizablePanelGroup::on_layout` | method | Called after a drag / key resize settles with every panel's size (%). |
+| `ResizablePanelGroup::on_layout` | method | Called after a drag / key resize settles with every panel's size |
+| `ResizablePanelGroup::on_resize` | method | Called on every drag move (and on keyboard) with the same payload |
+| `ResizablePanelGroup::keyboard` | method | Keyboard nudge unit (default: 2% / 10%). |
+| `paint_rule_handle` | fn | Build a standalone hairline handle (workspace `crate::ResizeHandle`). |
 
 ## `components::result`
 
@@ -1156,15 +1175,19 @@ Source: `crates/refineui/src/components/tabs.rs`
 
 | Item | Kind | Summary |
 | --- | --- | --- |
+| `TabsVariant` | enum | Visual density of a `Tabs` list. |
 | `TabsTrigger` | struct | One trigger in the list (web `TabsTrigger`). |
 | `TabsTrigger::new` | method | Trigger for `value` showing `label`. |
 | `TabsTrigger::icon` | method | Leading icon. |
 | `TabsTrigger::count` | method | Trailing counter badge. |
 | `TabsTrigger::disabled` | method | Disabled (skipped by keyboard navigation). |
+| `TabsTrigger::wrap` | method | Wrap the trigger element (drag handles, layout probes). |
 | `TabsContent` | struct | A panel shown while its `value` is selected (web `TabsContent`). |
 | `TabsContent::new` | method | Panel for `value`. |
 | `Tabs` | struct | Web `Tabs` root: a `TabsList` of triggers plus optional content panels. |
 | `Tabs::new` | method | Empty tab root. |
+| `Tabs::variant` | method | Web or compact tool-panel strip. |
+| `Tabs::trailing` | method | Trailing element in the list (zoom / hide in a Panel Group). |
 | `Tabs::trigger` | method | Adds a trigger to the list. |
 | `Tabs::triggers` | method | Adds several triggers. |
 | `Tabs::content` | method | Adds a content panel. |
@@ -2098,7 +2121,7 @@ Source: `crates/refineui/src/workspace/split_view.rs`
 | `ResizeDrag` | struct | Drag payload of a `ResizeHandle`: which owner and which boundary. |
 | `ResizeDragGhost` | struct | Invisible drag view for resize drags (the pane itself is the preview). |
 | `hold_resize_cursor` | fn | Keep the resize cursor for the whole drag (call from `on_drag_move`). |
-| `HandleAlign` | enum | Where a `ResizeHandle`'s hit area sits relative to its boundary. |
+| `HandleAlign` | type | Where a `ResizeHandle`'s hit area sits relative to its boundary. |
 | `ResizeHandle` | struct | A splitter. See the module docs. |
 | `ResizeHandle::new` | method | A handle between panes laid out along `axis` (`Horizontal` = side |
 | `ResizeHandle::drag` | method | Start a drag with this payload (the owner listens with |
@@ -2107,15 +2130,22 @@ Source: `crates/refineui/src/workspace/split_view.rs`
 | `ResizeHandle::align` | method | Hit area placement (default centered). |
 | `ResizeHandle::quiet` | method | No hairline at rest (the container already draws a border); the |
 | `ResizeHandle::focusable` | method | Not a tab stop (default: one tab stop). |
+| `SplitPaneSize` | enum | How a `SplitView` pane is sized. |
+| `SplitPaneSize::pixels` | method | Pixel dock pane. |
+| `SplitPaneSize::pixels_with_default` | method | Pixel dock pane with a double-click restore size. |
+| `SplitHandleStyle` | enum | Visual treatment of handles between `SplitView` panes. |
 | `SplitView` | struct | Children along an axis with handles between them. See the module docs. |
 | `SplitView::new` | method | An empty split. |
 | `SplitView::horizontal` | method | Side-by-side split. |
 | `SplitView::vertical` | method | Stacked split. |
-| `SplitView::child` | method | Add a pane. |
-| `SplitView::children` | method | Add panes. |
+| `SplitView::child` | method | Add a ratio-mode pane (editor splits). |
+| `SplitView::children` | method | Add ratio-mode panes. |
+| `SplitView::pane` | method | Add a sized pane (pixel / flex / ratio). Prefer this for dock rows. |
+| `SplitView::handle_style` | method | Handle look between panes (default `SplitHandleStyle::Grip`). |
 | `SplitView::ratios` | method | Controlled sizes (fractions; normalized if they don't fit). |
 | `SplitView::min_size` | method | Minimum px per pane (one value for all, or one per pane). |
-| `SplitView::on_resize` | method | New ratios after a drag, keyboard step or reset. |
+| `SplitView::on_resize` | method | New sizes after a drag, keyboard step or reset. |
+| `SplitView::on_pane_reset` | method | Double-click on a rule / grip handle: `(pane_index, default_px)`. |
 | `fit_ratios` | fn | Make `ratios` fit `n` panes (equal when they don't). |
 | `nudge_ratios` | fn | Move boundary `ix` by `delta_px` of `extent_px` (keyboard nudges; |
 | `PaneTree` | struct | Renders a `PaneNode` tree. See the module docs. |

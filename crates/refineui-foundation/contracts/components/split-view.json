@@ -21,15 +21,15 @@
     },
     "hovered": {
       "status": "implemented",
-      "visual": "handle line borderStrong; resize cursor"
+      "visual": "grip pill borderStrong; resize cursor"
     },
     "pressed": {
       "status": "implemented",
-      "visual": "handle line borderFocus"
+      "visual": "grip pill borderStrong; panels resize live"
     },
     "focused": {
       "status": "implemented",
-      "visual": "focusRing on the handle"
+      "visual": "focusRing on the grip handle"
     },
     "disabled": {
       "status": "planned",

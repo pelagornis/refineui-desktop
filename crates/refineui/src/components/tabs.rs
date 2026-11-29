@@ -34,14 +34,29 @@ use crate::motion::{
 };
 use crate::{ActiveTheme, Badge, BadgeVariant, Icon, IconName, IconSize, StyledExt};
 
+/// Visual density of a [`Tabs`] list.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TabsVariant {
+    /// Web tabs: `captionLg`, padded triggers, a 1px list rule and a
+    /// sliding 2px brand underline, `gap-medium` above the panel.
+    #[default]
+    Default,
+    /// Compact tool-panel strip (Panel Group): `captionMd`,
+    /// `panel_header_height`, a hairline rule, no gap, the panel fills
+    /// the remaining height. Trailing actions sit at the end of the list.
+    Tool,
+}
+
+type TriggerWrap = std::rc::Rc<dyn Fn(gpui::Stateful<gpui::Div>) -> gpui::Stateful<gpui::Div>>;
+
 /// One trigger in the list (web `TabsTrigger`).
-#[derive(Clone)]
 pub struct TabsTrigger {
     value: SharedString,
     label: SharedString,
     icon: Option<IconName>,
     count: Option<usize>,
     disabled: bool,
+    wrap: Option<TriggerWrap>,
 }
 
 impl TabsTrigger {
@@ -53,6 +68,7 @@ impl TabsTrigger {
             icon: None,
             count: None,
             disabled: false,
+            wrap: None,
         }
     }
 
@@ -71,6 +87,15 @@ impl TabsTrigger {
     /// Disabled (skipped by keyboard navigation).
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// Wrap the trigger element (drag handles, layout probes).
+    pub fn wrap(
+        mut self,
+        f: impl Fn(gpui::Stateful<gpui::Div>) -> gpui::Stateful<gpui::Div> + 'static,
+    ) -> Self {
+        self.wrap = Some(std::rc::Rc::new(f));
         self
     }
 }
@@ -105,6 +130,8 @@ pub struct Tabs {
     value: Option<SharedString>,
     default_value: Option<SharedString>,
     on_value_change: Option<Rc<dyn Fn(&SharedString, &mut Window, &mut App)>>,
+    variant: TabsVariant,
+    trailing: Vec<AnyElement>,
 }
 
 impl Tabs {
@@ -117,7 +144,21 @@ impl Tabs {
             value: None,
             default_value: None,
             on_value_change: None,
+            variant: TabsVariant::Default,
+            trailing: Vec::new(),
         }
+    }
+
+    /// Web or compact tool-panel strip.
+    pub fn variant(mut self, variant: TabsVariant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    /// Trailing element in the list (zoom / hide in a Panel Group).
+    pub fn trailing(mut self, e: impl IntoElement) -> Self {
+        self.trailing.push(e.into_any_element());
+        self
     }
 
     /// Adds a trigger to the list.
@@ -234,6 +275,8 @@ impl RenderOnce for Tabs {
         });
         let ready = indicator.is_some();
         let show_focus = focus_visible(cx);
+        let tool = self.variant == TabsVariant::Tool;
+        let m = theme.desktop();
         let mut items = Vec::new();
         let enabled: Vec<bool> = self.triggers.iter().map(|t| !t.disabled).collect();
         let values: Vec<SharedString> = self.triggers.iter().map(|t| t.value.clone()).collect();
@@ -273,18 +316,19 @@ impl RenderOnce for Tabs {
             };
             let fg = animate(child_id(&item_id, "fg"), fg, Motion::FAST, window, cx);
             let ring = theme.focus_ring();
-            items.push(
-                div()
+            let mut item = div()
                     .id(item_id)
                     .relative()
                     .flex()
                     .flex_none()
                     .items_center()
-                    .justify_center()
-                    .gap(px(spacing::X_SMALL))
-                    .px(px(spacing::MEDIUM))
-                    .py(px(spacing::X_SMALL + theme.tab_inset()))
-                    .text_style_token(role::CAPTION_LG)
+                    .when(!tool, |d| d.justify_center())
+                    .when(tool, |d| d.h_full())
+                    .gap(px(if tool { spacing::XX_SMALL } else { spacing::X_SMALL }))
+                    .px(px(if tool { spacing::SMALL } else { spacing::MEDIUM }))
+                    .when(!tool, |d| d.py(px(spacing::X_SMALL + theme.tab_inset())))
+                    .text_style_token(if tool { role::CAPTION_MD } else { role::CAPTION_LG })
+                    .when(tool && selected, |d| d.font_weight(gpui::FontWeight::SEMIBOLD))
                     .whitespace_nowrap()
                     .text_color(fg)
                     .when(!tab.disabled, |d| {
@@ -312,8 +356,11 @@ impl RenderOnce for Tabs {
                         )
                     })
                     .child(probe(&probe_state, Some(ix)))
-                    .when_some(handler, |d, h| d.on_click(move |_, w, cx| h(w, cx))),
-            );
+                    .when_some(handler, |d, h| d.on_click(move |_, w, cx| h(w, cx)));
+            if let Some(w) = tab.wrap {
+                item = w(item);
+            }
+            items.push(item);
         }
         let key_select = select.clone();
         let list = div()
@@ -321,6 +368,12 @@ impl RenderOnce for Tabs {
             .relative()
             .flex()
             .w_full()
+            .when(tool, |d| {
+                d.flex_none()
+                    .h(px(m.panel_header_height))
+                    .items_center()
+                    .px(px(spacing::XX_SMALL))
+            })
             .on_key_down(move |ev: &KeyDownEvent, window, cx| {
                 let target = match ev.keystroke.key.as_str() {
                     "right" | "down" => roving(&enabled, selected_ix, 1),
@@ -343,10 +396,13 @@ impl RenderOnce for Tabs {
                     .left_0()
                     .right_0()
                     .bottom_0()
-                    .h(px(stroke::THIN))
-                    .bg(c.border_default),
+                    .h(px(if tool { stroke::HAIRLINE } else { stroke::THIN }))
+                    .bg(if tool { c.border_subtle } else { c.border_default }),
             )
             .children(items)
+            .when(tool && !self.trailing.is_empty(), |d| {
+                d.child(div().flex_1()).children(self.trailing)
+            })
             .when_some(indicator, |d, (left, width)| {
                 d.child(
                     div()
@@ -369,9 +425,21 @@ impl RenderOnce for Tabs {
             .flex_col()
             .w_full()
             .min_w_0()
-            .gap(px(spacing::MEDIUM))
+            .when(tool, |d| d.size_full().min_h_0())
+            .when(!tool, |d| d.gap(px(spacing::MEDIUM)))
             .child(list)
-            .children(panel)
+            .children(panel.map(|p| {
+                if tool {
+                    div()
+                        .flex_1()
+                        .min_h_0()
+                        .overflow_hidden()
+                        .child(p)
+                        .into_any_element()
+                } else {
+                    p
+                }
+            }))
     }
 }
 

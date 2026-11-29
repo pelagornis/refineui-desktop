@@ -25,7 +25,7 @@ use refineui_foundation::{radius, stroke};
 
 use super::{ControlButtons, Titlebar, WindowState};
 use crate::motion::child_id;
-use crate::{ActiveTheme, Button, ButtonVariant, ControlSize, Elevation, IconName};
+use crate::{ActiveTheme, Button, Elevation, IconName};
 
 /// Titlebar height of a floating panel, px.
 pub const FLOATING_TITLEBAR: f32 = 32.;
@@ -196,9 +196,7 @@ impl RenderOnce for FloatingPanelFrame {
                 close: true,
             })
             .trailing(
-                Button::icon_only(child_id(&self.id, "dock"), IconName::PanelLeft)
-                    .variant(ButtonVariant::Ghost)
-                    .size(ControlSize::Small)
+                Button::ghost_icon(child_id(&self.id, "dock"), IconName::PanelLeft)
                     .tooltip("Dock panel")
                     .on_click(move |_, w, cx| {
                         if let Some(f) = &dock {

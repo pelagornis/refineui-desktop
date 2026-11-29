@@ -230,7 +230,7 @@ Toast::new("saved", ToastData::new("Saved")).material(true);
 Dialog::new("save", "Save changes?").material(true);""")
 page('button','Button','actions','components/button.rs',['Button','ButtonVariant'],
  'Primary, secondary, outline and ghost buttons in three sizes, with icons, loading and disabled states.',
- ['Buttons are focusable with Tab and activate on click, Enter or Space.','Use `Button::icon_only` for toolbar actions and always give it a `tooltip`.','`loading(true)` swaps the leading icon for a spinner and blocks clicks.'],
+ ['Buttons are focusable with Tab and activate on click, Enter or Space.','Use `Button::icon_only` for toolbar actions and always give it a `tooltip`. Panel chrome and overlays use `Button::ghost_icon` / `Button::dismiss`.','`loading(true)` swaps the leading icon for a spinner and blocks clicks.'],
  '''Button::new("save", "Save")
     .variant(ButtonVariant::Primary)
     .icon(IconName::Checkmark)
@@ -439,9 +439,10 @@ toaster.update(cx, |t, cx| {
 
 // in render():
 refineui::root(cx).child(content).child(self.toaster.clone())''')
-page('tabs','Tabs','navigation','components/tabs.rs',['Tabs','TabsTrigger','TabsContent'],'Switch between views in the same context (web `Tabs` / `TabsList` / `TabsTrigger` / `TabsContent`).',
+page('tabs','Tabs','navigation','components/tabs.rs',['Tabs','TabsTrigger','TabsContent','TabsVariant'],'Switch between views in the same context (web `Tabs` / `TabsList` / `TabsTrigger` / `TabsContent`).',
  ['Same model as the web: tabs are identified by a string `value`; `default_value` makes it uncontrolled, `value` + `on_value_change` controlled.',
   'Each `TabsContent` renders only while its value is selected, `gap-medium` below the list.',
+  '`TabsVariant::Tool` is the compact tool-panel strip used by Panel Group: `captionMd`, `panel_header_height`, a hairline rule, no gap, and a `.trailing(..)` slot for zoom / hide. `.wrap(..)` lets a trigger take a drag handle or a layout probe.',
   'Keyboard: the list is one tab stop; ← / → move and select (roving focus), Home / End jump to the ends; disabled triggers are skipped.'],
  '''Tabs::new("project")
     .default_value("overview")
@@ -497,7 +498,7 @@ page('collapsible','Collapsible','navigation','components/accordion.rs',['Collap
 })
 .default_open(true);''')
 page('calendar','Calendar','navigation','components/calendar.rs',['*fns','Calendar','Date','CalendarMode'],'Month grid date picker with month navigation.',
- ['Matches the web `Calendar`: a 256px-min card (`p-medium`, `roundedXXLarge`) with prev / next chevrons at the ends of the header and ghost month (`Jan`…) and year selects between them; the year list runs from 50 years before the earlier of the viewed and current year to 10 after the later one.', 'The grid always has six week rows (42 cells). Days outside the month are dimmed; clicking one jumps to its month. There is no "today" mark (the web has none).', '`week_starts_on(1)` starts weeks on Monday (web `weekStartsOn`; default 0 = Sunday).', '`Calendar::range` shows two months side by side. Each month is headed by the same ghost month and year Selects as single mode (prev chevron on the left month, next on the right, the Selects centered; picking in the right month moves the view so that month shows the pick). The web shows a `subtitleMd` “November 2026” caption there; RefineUI desktop keeps both modes alike. Other-month slots stay empty, the endpoints are brand cells on a band and the days between are square `backgroundPrimaryHover` cells. A reversed range is swapped.'],
+ ['Matches the web `Calendar`: a 256px-min card (`p-medium`, `roundedXXLarge`) with prev / next chevrons at the ends of the header and ghost month (`Jan`…) and year selects between them; the year list runs from 50 years before the earlier of the viewed and current year to 10 after the later one.', 'The grid always has six week rows (42 cells). Days outside the month are dimmed; clicking one jumps to its month. There is no "today" mark (the web has none).', '`week_starts_on(1)` starts weeks on Monday (web `weekStartsOn`; default 0 = Sunday).', '`Calendar::range` shows two months side by side. Each month is headed by a plain “November 2026” text title, centered between the prev chevron (left month) and the next chevron (right month); there are no Selects, the chevrons page both months. The web sets that caption in `subtitleMd`; RefineUI desktop uses the small Select trigger\'s text token (`captionMd`, `foregroundPrimary`), so it reads like the single-mode month / year labels. Other-month slots stay empty, the endpoints are brand cells on a band and the days between are square `backgroundPrimaryHover` cells. A reversed range is swapped.'],
  '''Calendar::new("due", Date::new(2026, 11, 1))
     .selected(self.due)
     .on_select(cx.listener(|this, d: &Date, _, cx| {
@@ -576,8 +577,8 @@ page('scroll-area','Scroll Area','data','components/scroll_area.rs',['*fns','Scr
         )
     })),
 )''')
-page('resizable','Resizable','data','components/resizable.rs',['ResizablePanelGroup','ResizablePanel','ResizableHandle','ResizableOrientation'],'Panel group with draggable separators.',
- ['Sizes are percentages (`default_size` 50, `min_size` 10, `max_size` 100); a drag moves the boundary between the two neighbours within both limits.','`with_handle(true)` draws the 4×32 grip; the 12px hit area has no rule. Arrow keys move 2% (Shift 10%), Home / End jump to the limits.','`size(pct)` controls a panel; `on_layout` reports sizes when a drag or key resize settles.'],
+page('resizable','Resizable','data','components/resizable.rs',['ResizablePanelGroup','ResizablePanel','ResizableHandle','ResizableOrientation','ResizableHandleStyle','ResizableHandleAlign','ResizableKeyboard'],'Panel group with draggable separators.',
+ ['Sizes are percentages (`default_size` 50, `min_size` 10, `max_size` 100); a drag moves the boundary between the two neighbours within both limits. Workspace callers can also use `.size_px` / `.min_px` / `.max_px` and `.flex()` so a dock keeps a pixel width and the center takes the leftover space.','`with_handle(true)` draws the 4×32 grip; the 12px hit area has no rule. Split View paints its divider beside / below the grip. `ResizableHandleStyle::Rule` is the dock hairline (no stolen space, thickens on hover); `.quiet(true)` and `.align(..)` match a dock edge. Arrow keys move 2% (Shift 10%), or `.keyboard(ResizableKeyboard::Pixels { .. })` for 8 / 40 px. Home / End jump to the limits; `.on_reset` handles double-click.','`size(pct)` or `size_px` controls a panel; `on_layout` reports sizes when a drag or key resize settles; `on_resize` reports them live during a drag (Split View and Dock Area persist through it).'],
  '''ResizablePanelGroup::new("split")
     .panel(ResizablePanel::new().default_size(35.).min_size(20.).child(sidebar))
     .handle(ResizableHandle::new().with_handle(true))
@@ -804,7 +805,7 @@ page('activity-bar','Activity Bar','desktop','shell/activity_bar.rs',['*fns','Ac
  ['One neutral, desktop-tool look: every item is the same density hit target (`activity_item`, 36px comfortable) with a `roundedLarge` plate and a 20px icon. At rest the plate is clear and the icon `foregroundSecondary`; hover paints `backgroundPrimaryHover`, press `backgroundPrimaryActive`; the selected item gets `backgroundSurfaceSelected` with `foregroundPrimary` ink. The bar is `backgroundPrimary` (Sidebar chrome material) with a hairline `borderSubtle` on its inner edge. Keyboard focus draws `focusRing` around the plate.',
   '**Indicator** — `ActiveIndicator::Edge` (default) adds a 2px `backgroundBrand` line, 20px long, on the bar\'s outer edge (bottom edge of a horizontal bar); `ActiveIndicator::Plate` uses the selected plate alone. A closed folder that holds the selection lights up instead of its hidden child.',
   '**Labels** — `ActivityLabels::Tooltip` (default) is icon-only with a `Tooltip` placed away from the docked edge (Right for a leading bar), showing the item\'s `tooltip` text or label and the `action` shortcut. `Below` adds a caption under the icon (72px bar). `Beside` / `expanded(true)` is a list with labels, trailing badges and folder chevrons (`expanded_width`, 200px); the width animates over `duration-medium`.',
-  '**Badges** — `badge(n)` (count) or `dot()`; `badge_variant(BadgeVariant::…)` picks brand (default), neutral or a status colour. In icon-only and caption bars the count is a compact corner pill (14px, 9px digits) up and to the right of the icon\'s corner, so it covers only the icon\'s corner and grows to the left; it may overhang the item by up to 4px into the bar\'s own padding (`badge_offset`, `CORNER_BADGE_OVERHANG`) but never crosses the bar border, the indicator or a folder outline. A 2px ring in the colour behind it (plate, folder group or bar) separates it from the icon. Corner pills spell out at most `ActivityBar::corner_badge_max` (default 9): 1, 9, then `9+`, and the item\'s tooltip then reads “Label · 42” (captioned items get a tooltip only then). In an expanded bar the badge moves to the row\'s trailing edge at full size and reads up to `99+`. `unread(true)` adds a small muted dot on the outer edge; `disabled(true)` dims the item, blocks clicks and is skipped by the arrows.',
+  '**Badges** — `badge(n)` (count) or `dot()`; `badge_variant(BadgeVariant::…)` picks brand (default), neutral or a status colour. In icon-only and caption bars the count is a compact corner pill (14px, 9px digits) up and to the right of the icon\'s corner, so it covers only the icon\'s corner and grows to the left; it may overhang the item by up to 4px into the bar\'s own padding (`badge_offset`, `CORNER_BADGE_OVERHANG`) but never crosses the bar border, the indicator or a folder outline. It has no ring or outline, just the badge fill. Corner pills spell out at most `ActivityBar::corner_badge_max` (default 9): 1, 9, then `9+`, and the item\'s tooltip then reads “Label · 42” (captioned items get a tooltip only then). In an expanded bar the badge moves to the row\'s trailing edge at full size and reads up to `99+`. `unread(true)` adds a small muted dot on the outer edge; `disabled(true)` dims the item, blocks clicks and is skipped by the arrows.',
   '**Structure** — `divider()` and `section(title)` split groups (a title shows only in an expanded bar). `footer_item`s stay pinned to the far end and the main list scrolls in a `ScrollArea` with a hidden scrollbar; `header` / `footer` slots take any element. `BarSide::Leading` / `Trailing` dock vertically, `Top` / `Bottom` lay the bar out horizontally.',
   '**Folders** — `ActivityItem::folder` shows its own icon (`folder_icon`, default Folder / FolderOpen) and rolls up its members\' badges (sum of counts, or a dot). Opening it reveals the members on a recessed `backgroundSurfaceHover` group plate with accordion height motion (`default_open(true)` seeds the first frame).',
   'Keyboard: the bar is one tab stop; arrows follow the orientation (↑ / ↓ vertical, ← / → horizontal) and skip disabled items, Home / End jump to the ends, Enter / Space activate and toggle a focused folder, **⌥+arrow** reorders main items when `on_reorder` is set (drag also reorders, with a drop indicator).',
@@ -838,12 +839,12 @@ page('shortcut-hint','Shortcut Hint','desktop','components/shortcut_hint.rs',['*
  """ShortcutHint::keys("secondary-shift-p");
 ShortcutHint::action("editor::Save").style(ShortcutStyle::Text);
 Button::icon_only("save", IconName::Save).tooltip("Save").tooltip_action("editor::Save");""")
-page('drag-and-drop','Drag and Drop','desktop','components/drag.rs',['DragHandle','DragPreview','DropIndicator','DropZone','interaction/dnd.rs:DockZone','interaction/dnd.rs:DropEdge'],
+page('drag-and-drop','Drag and Drop','desktop','components/drag.rs',['*fns','DragHandle','DragPreview','DropIndicator','DropZone','interaction/dnd.rs:DockZone','interaction/dnd.rs:DropEdge'],
  'The visual parts of drag and drop: a grip, the chip that follows the pointer, the insertion line and docking drop zones.',
  ['GPUI owns the gesture (`on_drag`, `on_drag_move`, `on_drop`); these are the visuals, and `interaction::dnd` is the geometry (`drop_edge`, `insertion_index`, `reorder`, `dock_zone`).',
   '`DragHandle` — 2 × 3 dot grip, `grab` cursor; keyboard reordering is ⌥↑ / ⌥↓ on the focused row instead of a handle tab stop.',
   '`DragPreview` — frosted popover chip with an icon and a count badge for multi-item drags; return it from `on_drag`.',
-  '`DropIndicator` — 2px `borderFocus` line with a ring cap between rows or tabs. `DropZone` — `backgroundBrandSubtle` overlay on the half / whole pane a docking drop would occupy.'],
+  '`DropIndicator` — 2px `borderFocus` line with a ring cap between rows or tabs. `DropZone` and dock edge strips share `drop_target_plate` / `drop_target_wash` so every drop surface paints the same brand wash + focus border.'],
  """div()
     .child(DragHandle::new("grip"))
     .on_drag(RowDrag { from: ix }, |d, _, _, cx| cx.new(|_| DragPreview::new("Keymap").icon(IconName::Document)))
@@ -949,12 +950,14 @@ page('desktop-showcase','Desktop Showcase','desktop','shell/app_shell.rs',['Appl
     ))""")
 
 # --- Workspace (refineui::workspace, shell::floating_panel) -----------------
-page('split-view','Split View','workspace','workspace/split_view.rs',['*fns','SplitView','ResizeHandle','HandleAlign','PaneTree','workspace/layout.rs:SplitAxis','workspace/layout.rs:PaneNode'],
- 'Panes along an axis, sized by ratios, with a resize handle on every inner boundary.',
- ['`SplitView::horizontal(id)` / `SplitView::vertical(id)` lay the children side by side or stacked. Controlled: pass `.ratios(..)` and store what `.on_resize(..)` reports (usually in a `PaneNode::Split`). Without `.ratios` the view keeps its own ratios in keyed state.',
-  '`min_size` is a per-child minimum in px (one value applies to every child; default 120). Dragging a handle only moves the two panes next to it (`resize_at`).',
-  'The handle is a `borderSubtle` hairline with a density-sized hit area (`splitter_hit`, 4–8px) and a column / row resize cursor that stays for the whole drag. Hover, drag and keyboard focus thicken it to a 2px `borderFocus` line.',
-  'Each handle is one Tab stop: ← / → (↑ / ↓ when stacked) move it 8px, ⇧ 40px, Home / End collapse to the minimum / maximum; double-click resets to equal sizes.',
+page('split-view','Split View','workspace','workspace/split_view.rs',['*fns','SplitView','SplitPaneSize','SplitHandleStyle','ResizeHandle','HandleAlign','PaneTree','workspace/layout.rs:SplitAxis','workspace/layout.rs:PaneNode'],
+ 'Panes along an axis with resize handles. Editor splits use ratios + grip; dock rows use pixel / flex panes. Built on `ResizablePanelGroup`.',
+ ['`SplitView::horizontal(id)` / `SplitView::vertical(id)` is a Resizable group. Editor mode: percent sizes from `.ratios`, `min_px` from `.min_size`, pixel keyboard steps. Controlled: pass `.ratios(..)` and store what `.on_resize(..)` reports (usually in a `PaneNode::Split`). Without `.ratios` the view keeps its own ratios in keyed state.',
+  'Dock mode: `.pane(el, SplitPaneSize::Pixels { .. } | Flex)` with `.handle_style(SplitHandleStyle::Rule { quiet: true })`. `on_resize` reports raw panel sizes; `on_pane_reset` restores a pixel pane\'s default. `DockArea` builds on this.',
+  '`min_size` is a per-child minimum in px for ratio mode (one value for all, or one per pane; default 120). Dragging a handle only moves the two panes next to it (`resize_at`).',
+  'Ratio handles use Resizable\'s grip (`with_handle(true)`) plus a hairline stroke: trailing on the first horizontal pane (Explorer), leading on later neighbours (Terminal, Outline). Hover / drag / focus brighten the pill to `borderStrong`.',
+  'Each handle is one Tab stop: ← / → (↑ / ↓ when stacked) move it 8px, ⇧ 40px, Home / End collapse to the minimum / maximum; double-click resets (equal ratios, or a pixel pane\'s default).',
+  '`ResizeHandle` is the hairline `Rule` handle used standalone by a Dock edge when the Application Shell lays the dock out itself (F6 regions).',
   '`PaneTree::new(id, &node, render_group)` renders a whole `PaneNode` tree: splits become Split Views and each leaf (`TabGroupState`) is drawn by your closure, usually as a Tab Group. Resizes come back as `(path, ratios)` for `WorkspaceLayout::set_ratios`; `.zoomed(Some(group))` renders only that group.'],
  """SplitView::horizontal("main")
     .ratios(self.ratios.clone())
@@ -971,6 +974,7 @@ page('tab-group','Tab Group','workspace','workspace/tabs.rs',['*fns','TabGroup',
   '`TabBar::new(id, group)` is the strip: `surfaceSunken` bar, the active tab in `backgroundPrimary` with a 2px brand line on top while `.focused(true)` (`borderStrong` otherwise). Tabs activate on mouse-down, middle-click closes, and the close button shows on the active and hovered tab.',
   'Right-click opens the tab menu; its choices come back as `TabCommand`s through `on_command`. Tabs drag (`TabDrag`, with a preview chip) to reorder within the bar (`on_drop` gets the slot) or onto another group.',
   'When the tabs overflow, the strip scrolls (keeping the active tab in view) and a chevron lists every tab. The strip is one Tab stop: ← / → activate the neighbour, Home / End the ends.',
+  'Document features (dirty, pin, preview, overflow, close, context menu, drop-to-split) go past what `Tabs` covers, so Tab Group is not a thin `Tabs` wrapper; it shares the roving-keyboard helper and the sliding brand underline pattern.',
   '`TabGroup::new(id).bar(bar).child(editor)` adds the content. While a tab is dragged over it a drop zone shows where it lands: the middle joins the group, an edge splits it (`on_zone_drop` gets the `DockZone`).'],
  """TabGroup::new("editor-group")
     .bar(
@@ -985,8 +989,8 @@ page('tab-group','Tab Group','workspace','workspace/tabs.rs',['*fns','TabGroup',
     .child(editor)""")
 page('panel-group','Panel Group','workspace','workspace/panel.rs',['PanelGroup','PanelEntry','PanelGroupMode','Panel','PanelDrag'],
  'The panels of one dock, as a compact tab strip or as stacked collapsible panels.',
- ['`Panel::new(id, title)` is a titled region: a `panel_header_height` header (Caption 2 semibold, `foregroundSecondary`, trailing `action`s) over its content. `.collapsible(true)` adds a chevron and makes the header one Tab stop (Enter / Space toggle, ← collapse, → expand).',
-  '`PanelGroup::new(id)` holds `PanelEntry`s. `PanelGroupMode::Tabs` shows a tab strip (active tab `foregroundPrimary` with a 2px brand underline) and the active panel; `PanelGroupMode::Stack` stacks collapsible panels, Explorer style.',
+ ['`Panel::new(id, title)` is a titled region: a `panel_header_height` header (Caption 2 semibold, `foregroundSecondary`, trailing `action`s) over its content. `.collapsible(true)` is a `Collapsible`: the header is the trigger (one Tab stop; Enter / Space toggle, ← collapse, → expand) and the body uses the shared height animation.',
+  '`PanelGroup::new(id)` holds `PanelEntry`s. `PanelGroupMode::Tabs` is a `Tabs` strip in `TabsVariant::Tool` (active tab `foregroundPrimary` with a 2px brand underline) plus the active panel; `PanelGroupMode::Stack` stacks collapsible Panels, Explorer style.',
   'Panel tabs and headers drag (`PanelDrag`, grab cursor, preview chip). Dropping on a strip shows a drop indicator and reports the insertion slot through `on_drop`. The strip is one Tab stop: ← / → activate the neighbour.',
   'Put a Panel Group in a `Dock` to place it on a window edge.'],
  """PanelGroup::new("left-panels")
@@ -997,10 +1001,10 @@ page('panel-group','Panel Group','workspace','workspace/panel.rs',['PanelGroup',
     .active(Some(self.left_panel))
     .on_activate(cx.listener(|this, id: &str, _, cx| this.show_panel(id, cx)))""")
 page('dock-area','Dock Area','workspace','workspace/dock.rs',['*fns','DockArea','Dock','workspace/layout.rs:DockSide'],
- 'Center content with docks on the left, right and bottom edges that resize, zoom and hide.',
- ['`Dock::new(id, side)` is one window edge holding a `PanelGroup` (`.group(..)`) or any element (`.child(..)`). Its inner edge is a quiet resize handle; sizes are clamped to `.limits(min, max)` and reported through `on_resize`.',
+ 'Center content with docks on the left, right and bottom edges that resize, zoom and hide. Built on nested `SplitView`s (pixel / flex panes, same grip handles as Split View).',
+ ['`Dock::new(id, side)` is one window edge holding a `PanelGroup` (`.group(..)`) or any element (`.child(..)`). Its inner edge is a quiet Resizable rule handle; sizes are clamped to `.limits(min, max)` and reported through `on_resize`.',
   'The group header gets Maximize / Restore and Hide buttons (`on_zoom`, `on_hide`). Dropping a `PanelDrag` on the dock appends it (`on_drop`); while a panel drag hovers, the dock tints `backgroundBrandSubtle`.',
-  '`DockArea::new(id).center(..).dock(..)` lays out the center and its docks. While a panel is dragged, drop zones appear along the center\'s left, right and bottom edges so a panel can move to a hidden dock (`on_edge_drop`). `.zoomed(Some(side))` fills the area with that dock.',
+  '`DockArea::new(id).center(..).dock(..)` lays out the center and its docks as nested `SplitView`s (`SplitPaneSize::Pixels` docks, a `Flex` center, same grip handles and directional strokes as Split View). While a panel is dragged, drop zones appear along the center\'s left, right and bottom edges so a panel can move to a hidden dock (`on_edge_drop`). `.zoomed(Some(side))` fills the area with that dock.',
   'Inside an `ApplicationShell`, pass the area to `.workspace(area)` so the docks become F6 focus regions. Keep the sizes in your `WorkspaceLayout` (`Docks`) to persist them.'],
  """DockArea::new("workspace")
     .center(editor)
@@ -1021,7 +1025,7 @@ page('dock-area','Dock Area','workspace','workspace/dock.rs',['*fns','DockArea',
     )""")
 page('inspector','Inspector','workspace','workspace/inspector.rs',['Inspector','InspectorSection'],
  'The property sheet of the current selection, in collapsible sections.',
- ['`InspectorSection::new(title)` is a collapsible group (a Panel header) of `.row(label, value)` rows: labels in Body 3 `foregroundSecondary` in a fixed 96px column, values in the rest; rows are at least `row_height` tall.',
+ ['`InspectorSection::new(title)` is a `Panel` built on `Collapsible`: a collapsible header over `.row(label, value)` rows. Labels are Body 3 `foregroundSecondary` in a fixed 96px column, values take the rest; rows are at least `row_height` tall.',
   'With no sections the inspector shows an empty state ("No selection" by default, `.empty_text(..)` to change it). Long sheets scroll.',
   'It usually lives in the right dock.'],
  """Inspector::new("inspector")

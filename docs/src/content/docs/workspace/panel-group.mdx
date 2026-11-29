@@ -15,8 +15,8 @@ The panels of one dock, as a compact tab strip or as stacked collapsible panels.
 
 ## Usage
 
-- `Panel::new(id, title)` is a titled region: a `panel_header_height` header (Caption 2 semibold, `foregroundSecondary`, trailing `action`s) over its content. `.collapsible(true)` adds a chevron and makes the header one Tab stop (Enter / Space toggle, ← collapse, → expand).
-- `PanelGroup::new(id)` holds `PanelEntry`s. `PanelGroupMode::Tabs` shows a tab strip (active tab `foregroundPrimary` with a 2px brand underline) and the active panel; `PanelGroupMode::Stack` stacks collapsible panels, Explorer style.
+- `Panel::new(id, title)` is a titled region: a `panel_header_height` header (Caption 2 semibold, `foregroundSecondary`, trailing `action`s) over its content. `.collapsible(true)` is a `Collapsible`: the header is the trigger (one Tab stop; Enter / Space toggle, ← collapse, → expand) and the body uses the shared height animation.
+- `PanelGroup::new(id)` holds `PanelEntry`s. `PanelGroupMode::Tabs` is a `Tabs` strip in `TabsVariant::Tool` (active tab `foregroundPrimary` with a 2px brand underline) plus the active panel; `PanelGroupMode::Stack` stacks collapsible Panels, Explorer style.
 - Panel tabs and headers drag (`PanelDrag`, grab cursor, preview chip). Dropping on a strip shows a drop indicator and reports the insertion slot through `on_drop`. The strip is one Tab stop: ← / → activate the neighbour.
 - Put a Panel Group in a `Dock` to place it on a window edge.
 

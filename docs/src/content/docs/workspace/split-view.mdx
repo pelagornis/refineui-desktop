@@ -1,6 +1,6 @@
 ---
 title: Split View
-description: "Panes along an axis, sized by ratios, with a resize handle on every inner boundary."
+description: "Panes along an axis with resize handles. Editor splits use ratios + grip; dock rows use pixel / flex panes. Built on `ResizablePanelGroup`."
 sidebar:
   order: 84
 ---
@@ -9,16 +9,18 @@ sidebar:
 
 import Screenshot from '../../../components/Screenshot.astro';
 
-Panes along an axis, sized by ratios, with a resize handle on every inner boundary.
+Panes along an axis with resize handles. Editor splits use ratios + grip; dock rows use pixel / flex panes. Built on `ResizablePanelGroup`.
 
 <Screenshot id="split-view" alt="Split View variants and states" />
 
 ## Usage
 
-- `SplitView::horizontal(id)` / `SplitView::vertical(id)` lay the children side by side or stacked. Controlled: pass `.ratios(..)` and store what `.on_resize(..)` reports (usually in a `PaneNode::Split`). Without `.ratios` the view keeps its own ratios in keyed state.
-- `min_size` is a per-child minimum in px (one value applies to every child; default 120). Dragging a handle only moves the two panes next to it (`resize_at`).
-- The handle is a `borderSubtle` hairline with a density-sized hit area (`splitter_hit`, 4–8px) and a column / row resize cursor that stays for the whole drag. Hover, drag and keyboard focus thicken it to a 2px `borderFocus` line.
-- Each handle is one Tab stop: ← / → (↑ / ↓ when stacked) move it 8px, ⇧ 40px, Home / End collapse to the minimum / maximum; double-click resets to equal sizes.
+- `SplitView::horizontal(id)` / `SplitView::vertical(id)` is a Resizable group. Editor mode: percent sizes from `.ratios`, `min_px` from `.min_size`, pixel keyboard steps. Controlled: pass `.ratios(..)` and store what `.on_resize(..)` reports (usually in a `PaneNode::Split`). Without `.ratios` the view keeps its own ratios in keyed state.
+- Dock mode: `.pane(el, SplitPaneSize::Pixels { .. } | Flex)` with `.handle_style(SplitHandleStyle::Rule { quiet: true })`. `on_resize` reports raw panel sizes; `on_pane_reset` restores a pixel pane's default. `DockArea` builds on this.
+- `min_size` is a per-child minimum in px for ratio mode (one value for all, or one per pane; default 120). Dragging a handle only moves the two panes next to it (`resize_at`).
+- Ratio handles use Resizable's grip (`with_handle(true)`) plus a hairline stroke: trailing on the first horizontal pane (Explorer), leading on later neighbours (Terminal, Outline). Hover / drag / focus brighten the pill to `borderStrong`.
+- Each handle is one Tab stop: ← / → (↑ / ↓ when stacked) move it 8px, ⇧ 40px, Home / End collapse to the minimum / maximum; double-click resets (equal ratios, or a pixel pane's default).
+- `ResizeHandle` is the hairline `Rule` handle used standalone by a Dock edge when the Application Shell lays the dock out itself (F6 regions).
 - `PaneTree::new(id, &node, render_group)` renders a whole `PaneNode` tree: splits become Split Views and each leaf (`TabGroupState`) is drawn by your closure, usually as a Tab Group. Resizes come back as `(path, ratios)` for `WorkspaceLayout::set_ratios`; `.zoomed(Some(group))` renders only that group.
 
 ```rust
@@ -54,11 +56,38 @@ Children along an axis with handles between them.
 | `fn new(id: impl Into<ElementId>, axis: SplitAxis) -> Self` | An empty split. |
 | `fn horizontal(id: impl Into<ElementId>) -> Self` | Side-by-side split. |
 | `fn vertical(id: impl Into<ElementId>) -> Self` | Stacked split. |
-| `fn child(mut self, child: impl IntoElement) -> Self` | Add a pane. |
-| `fn children(mut self, children: impl IntoIterator<Item = impl IntoElement>) -> Self` | Add panes. |
+| `fn child(mut self, child: impl IntoElement) -> Self` | Add a ratio-mode pane (editor splits). |
+| `fn children(mut self, children: impl IntoIterator<Item = impl IntoElement>) -> Self` | Add ratio-mode panes. |
+| `fn pane(mut self, child: impl IntoElement, size: SplitPaneSize) -> Self` | Add a sized pane (pixel / flex / ratio). Prefer this for dock rows. |
+| `fn handle_style(mut self, style: SplitHandleStyle) -> Self` | Handle look between panes (default `SplitHandleStyle::Grip`). |
 | `fn ratios(mut self, ratios: Vec<f32>) -> Self` | Controlled sizes (fractions; normalized if they don't fit). |
 | `fn min_size(mut self, min: impl Into<Vec<f32>>) -> Self` | Minimum px per pane (one value for all, or one per pane). |
-| `fn on_resize(mut self, f: impl Fn(&[f32], &mut Window, &mut App) + 'static) -> Self` | New ratios after a drag, keyboard step or reset. |
+| `fn on_resize(mut self, f: impl Fn(&[f32], &mut Window, &mut App) + 'static) -> Self` | New sizes after a drag, keyboard step or reset.  Ratio mode reports fractions summing to 1. Pixel / flex mode reports the raw panel sizes from `crate::ResizablePanelGroup` (px for pixel panes, leftover extent for flex). |
+| `fn on_pane_reset(mut self, f: impl Fn(usize, f32, &mut Window, &mut App) + 'static) -> Self` | Double-click on a rule / grip handle: `(pane_index, default_px)`.  Only panes sized with `SplitPaneSize::Pixels` that set `default` fire this (Dock Area restores a dock width / height). |
+
+### SplitPaneSize
+
+How a `SplitView` pane is sized.
+
+| Variant | Description |
+| --- | --- |
+| `Ratio(f32)` | Fraction of the group (editor splits). |
+| `Pixels { .. }` | Fixed pixel size (docks). |
+| `Flex` | Take leftover space after pixel panes (workspace center). |
+
+| Method | Description |
+| --- | --- |
+| `fn pixels(size: f32, min: f32, max: f32) -> Self` | Pixel dock pane. |
+| `fn pixels_with_default(size: f32, min: f32, max: f32, default: f32) -> Self` | Pixel dock pane with a double-click restore size. |
+
+### SplitHandleStyle
+
+Visual treatment of handles between `SplitView` panes.
+
+| Variant | Description |
+| --- | --- |
+| `Grip` | Editor grip pill + directional hairline stroke (default). |
+| `Rule { .. }` | Dock hairline; does not steal layout space. |
 
 ### ResizeHandle
 
@@ -76,13 +105,7 @@ A splitter.
 
 ### HandleAlign
 
-Where a `ResizeHandle`'s hit area sits relative to its boundary.
-
-| Variant | Description |
-| --- | --- |
-| `Center` | Centered on the boundary (between two panes). |
-| `Start` | After the boundary (line at the start) — e.g. a right dock's edge. |
-| `End` | Before the boundary (line at the end) — e.g. a left dock's edge. |
+Where a `ResizeHandle`'s hit area sits relative to its boundary.  Alias of `crate::ResizableHandleAlign` so Dock and Split View share the Resizable handle geometry.
 
 ### PaneTree
 

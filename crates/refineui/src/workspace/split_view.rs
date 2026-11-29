@@ -1,20 +1,26 @@
 //! Split View, Resize Handle and Pane Tree (brief §6 Composition).
 //!
-//! * [`ResizeHandle`] — the splitter between two panes. Visually a hairline
+//! Built on [`crate::ResizablePanelGroup`] (percent or pixel panels, live
+//! `on_resize`, the same grip [`crate::ResizableHandle`] as Resizable).
+//!
+//! * [`ResizeHandle`] — standalone hairline splitter
+//!   ([`crate::ResizableHandleStyle::Rule`]). Used by a [`super::Dock`] edge
+//!   when the shell lays the dock out itself. Visually a hairline
 //!   (`borderSubtle`); the hit area is the density's `splitter_hit`
 //!   (4–8px) centered on it. Hover / drag / keyboard focus thicken it to
 //!   2px `borderFocus`. Column / row resize cursor (kept for the whole
 //!   drag). One tab stop: ← / → (or ↑ / ↓) move it 8px, ⇧ 40px, Home /
 //!   End collapse to the minimum / maximum; double-click resets to equal
 //!   sizes. It starts a GPUI drag carrying [`ResizeDrag`]; the owner
-//!   (Split View, Dock) turns the pointer position into sizes in
-//!   `on_drag_move`, so the drag keeps tracking outside the handle.
-//! * [`SplitView`] — children along an axis sized by ratios, with a
-//!   handle on every inner boundary. Controlled (`.ratios(..)` +
-//!   `.on_resize(..)`, the app stores them — usually in
-//!   [`PaneNode::Split`]) or uncontrolled (keyed state). Per-child minimum
-//!   in px (`min_size`, default 120); dragging pushes only the two
-//!   neighbours ([`resize_at`]).
+//!   (Dock) turns the pointer position into sizes in `on_drag_move`.
+//! * [`SplitView`] — a Resizable group. Editor panes use ratio sizing with
+//!   a grip handle and a hairline stroke beside each grip (trailing on the
+//!   first horizontal pane, leading on later neighbours). Dock layouts use
+//!   [`SplitPaneSize::Pixels`] / [`SplitPaneSize::Flex`] with a quiet
+//!   [`SplitHandleStyle::Rule`] (see [`crate::DockArea`]). Controlled
+//!   (`.ratios(..)` / `.pane(..)` + `.on_resize(..)`) or uncontrolled
+//!   (keyed state). Per-child minimum in px (`min_size`, default 120);
+//!   dragging pushes only the two neighbours ([`resize_at`]).
 //! * [`PaneTree`] — renders a whole [`PaneNode`] tree: splits become
 //!   Split Views, leaves are drawn by your `render_group` closure
 //!   (usually a [`super::TabGroup`]); resizes come back as
@@ -25,7 +31,7 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, ClickEvent, CursorStyle, ElementId, Entity, IntoElement, KeyDownEvent,
-    ParentElement, Render, RenderOnce, Styled, Window, div, prelude::*, px, relative,
+    MouseButton, ParentElement, Render, RenderOnce, Styled, Window, div, prelude::*, px,
 };
 use refineui_foundation::stroke;
 
@@ -33,8 +39,12 @@ use super::layout::{PaneNode, SplitAxis, TabGroupState, equal_ratios, resize_at}
 use crate::ActiveTheme;
 use crate::foundation::CursorRole;
 use crate::motion::{
-    LayoutProbe, TrackInteraction, child_id, focus_visible, probe, use_focus_handle,
-    use_interaction, use_layout_probe,
+    LayoutProbe, TrackInteraction, child_id, focus_visible, use_focus_handle, use_interaction,
+    use_layout_probe,
+};
+use crate::{
+    ResizableHandle, ResizableHandleStyle, ResizableKeyboard, ResizableOrientation, ResizablePanel,
+    ResizablePanelGroup, paint_rule_handle,
 };
 
 /// Keyboard step of a [`ResizeHandle`], px.
@@ -76,16 +86,10 @@ fn resize_cursor(axis: SplitAxis) -> CursorStyle {
 }
 
 /// Where a [`ResizeHandle`]'s hit area sits relative to its boundary.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum HandleAlign {
-    /// Centered on the boundary (between two panes).
-    #[default]
-    Center,
-    /// After the boundary (line at the start) — e.g. a right dock's edge.
-    Start,
-    /// Before the boundary (line at the end) — e.g. a left dock's edge.
-    End,
-}
+///
+/// Alias of [`crate::ResizableHandleAlign`] so Dock and Split View share
+/// the Resizable handle geometry.
+pub type HandleAlign = crate::ResizableHandleAlign;
 
 type StepHandler = Rc<dyn Fn(f32, &mut Window, &mut App)>;
 type ResetHandler = Rc<dyn Fn(&mut Window, &mut App)>;
@@ -162,50 +166,31 @@ impl ResizeHandle {
 impl RenderOnce for ResizeHandle {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
-        let c = theme.colors;
         let hit = theme.desktop().splitter_hit.max(4.);
         let (state, i) = use_interaction(&self.id, window, cx);
         let focus = use_focus_handle(&self.id, 0, window, cx);
         let focused = self.focusable && focus.is_focused(window) && focus_visible(cx);
         let active = i.hovered || i.pressed || focused;
-        let line_w = if active {
-            stroke::THICK
-        } else {
-            stroke::HAIRLINE
-        };
-        let line = if active {
-            c.border_focus
-        } else if self.quiet {
-            gpui::transparent_black()
-        } else {
-            c.border_subtle
-        };
         let align = self.align;
         let horizontal = self.axis == SplitAxis::Horizontal;
         let axis = self.axis;
         let on_step = self.on_step.clone();
         let on_reset = self.on_reset.clone();
+        let click_focus = focus.clone();
 
-        let mut el = div()
-            .id(self.id.clone())
-            .absolute()
-            .flex()
-            .items_center()
-            .map(|d| match align {
-                HandleAlign::Center => d.justify_center(),
-                HandleAlign::Start => d.justify_start(),
-                HandleAlign::End => d.justify_end(),
-            })
-            .when(!horizontal, |d| d.flex_col())
-            .cursor(resize_cursor(axis))
-            .track_interaction(&state)
-            .child(
-                div()
-                    .flex_none()
-                    .bg(line)
-                    .when(horizontal, |d| d.h_full().w(px(line_w)))
-                    .when(!horizontal, |d| d.w_full().h(px(line_w))),
-            );
+        // Paint through the shared Resizable rule handle.
+        let mut el = paint_rule_handle(
+            self.id.clone(),
+            horizontal,
+            align,
+            self.quiet,
+            active,
+            false,
+            window,
+            cx,
+        )
+        .cursor(resize_cursor(axis))
+        .track_interaction(&state);
         let shift = match align {
             HandleAlign::Center => -hit / 2.,
             HandleAlign::Start => 0.,
@@ -219,6 +204,12 @@ impl RenderOnce for ResizeHandle {
         if self.focusable {
             el = el
                 .track_focus(&focus)
+                .on_mouse_down(MouseButton::Left, move |_, w, cx| {
+                    w.focus(&click_focus);
+                    crate::root::set_focus_visible(true, w, cx);
+                    cx.stop_propagation();
+                    w.refresh();
+                })
                 .on_key_down(move |e: &KeyDownEvent, w, cx| {
                     let big = e.keystroke.modifiers.shift;
                     let step = if big { RESIZE_STEP_LARGE } else { RESIZE_STEP };
@@ -259,6 +250,67 @@ impl RenderOnce for ResizeHandle {
 }
 
 type ResizeHandler = Rc<dyn Fn(&[f32], &mut Window, &mut App)>;
+type PaneResetHandler = Rc<dyn Fn(usize, f32, &mut Window, &mut App)>;
+
+/// How a [`SplitView`] pane is sized.
+#[derive(Clone, Copy, Debug)]
+pub enum SplitPaneSize {
+    /// Fraction of the group (editor splits).
+    Ratio(f32),
+    /// Fixed pixel size (docks).
+    Pixels {
+        /// Current size, px.
+        size: f32,
+        /// Minimum, px.
+        min: f32,
+        /// Maximum, px.
+        max: f32,
+        /// Double-click restore size, px.
+        default: Option<f32>,
+    },
+    /// Take leftover space after pixel panes (workspace center).
+    Flex,
+}
+
+impl SplitPaneSize {
+    /// Pixel dock pane.
+    pub fn pixels(size: f32, min: f32, max: f32) -> Self {
+        Self::Pixels {
+            size,
+            min,
+            max,
+            default: None,
+        }
+    }
+
+    /// Pixel dock pane with a double-click restore size.
+    pub fn pixels_with_default(size: f32, min: f32, max: f32, default: f32) -> Self {
+        Self::Pixels {
+            size,
+            min,
+            max,
+            default: Some(default),
+        }
+    }
+}
+
+/// Visual treatment of handles between [`SplitView`] panes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SplitHandleStyle {
+    /// Editor grip pill + directional hairline stroke (default).
+    #[default]
+    Grip,
+    /// Dock hairline; does not steal layout space.
+    Rule {
+        /// Hide the hairline at rest (container already draws a border).
+        quiet: bool,
+    },
+}
+
+struct SplitPane {
+    child: AnyElement,
+    size: SplitPaneSize,
+}
 
 /// Children along an axis with handles between them. See the module docs.
 #[derive(IntoElement)]
@@ -269,6 +321,9 @@ pub struct SplitView {
     ratios: Option<Vec<f32>>,
     min_size: Vec<f32>,
     on_resize: Option<ResizeHandler>,
+    panes: Vec<SplitPane>,
+    handle_style: SplitHandleStyle,
+    on_pane_reset: Option<PaneResetHandler>,
 }
 
 impl SplitView {
@@ -281,6 +336,9 @@ impl SplitView {
             ratios: None,
             min_size: Vec::new(),
             on_resize: None,
+            panes: Vec::new(),
+            handle_style: SplitHandleStyle::Grip,
+            on_pane_reset: None,
         }
     }
 
@@ -294,16 +352,31 @@ impl SplitView {
         Self::new(id, SplitAxis::Vertical)
     }
 
-    /// Add a pane.
+    /// Add a ratio-mode pane (editor splits).
     pub fn child(mut self, child: impl IntoElement) -> Self {
         self.children.push(child.into_any_element());
         self
     }
 
-    /// Add panes.
+    /// Add ratio-mode panes.
     pub fn children(mut self, children: impl IntoIterator<Item = impl IntoElement>) -> Self {
         self.children
             .extend(children.into_iter().map(|c| c.into_any_element()));
+        self
+    }
+
+    /// Add a sized pane (pixel / flex / ratio). Prefer this for dock rows.
+    pub fn pane(mut self, child: impl IntoElement, size: SplitPaneSize) -> Self {
+        self.panes.push(SplitPane {
+            child: child.into_any_element(),
+            size,
+        });
+        self
+    }
+
+    /// Handle look between panes (default [`SplitHandleStyle::Grip`]).
+    pub fn handle_style(mut self, style: SplitHandleStyle) -> Self {
+        self.handle_style = style;
         self
     }
 
@@ -319,9 +392,25 @@ impl SplitView {
         self
     }
 
-    /// New ratios after a drag, keyboard step or reset.
+    /// New sizes after a drag, keyboard step or reset.
+    ///
+    /// Ratio mode reports fractions summing to 1. Pixel / flex mode reports
+    /// the raw panel sizes from [`crate::ResizablePanelGroup`] (px for
+    /// pixel panes, leftover extent for flex).
     pub fn on_resize(mut self, f: impl Fn(&[f32], &mut Window, &mut App) + 'static) -> Self {
         self.on_resize = Some(Rc::new(f));
+        self
+    }
+
+    /// Double-click on a rule / grip handle: `(pane_index, default_px)`.
+    ///
+    /// Only panes sized with [`SplitPaneSize::Pixels`] that set `default`
+    /// fire this (Dock Area restores a dock width / height).
+    pub fn on_pane_reset(
+        mut self,
+        f: impl Fn(usize, f32, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_pane_reset = Some(Rc::new(f));
         self
     }
 }
@@ -364,6 +453,7 @@ pub fn nudge_ratios(
     resize_at(ratios, ix, boundary, mins)
 }
 
+#[cfg(test)]
 fn mins_frac(min_size: &[f32], n: usize, extent: f32) -> Vec<f32> {
     let extent = extent.max(1.);
     (0..n)
@@ -390,6 +480,28 @@ fn extent_of(p: &LayoutProbe, axis: SplitAxis) -> f32 {
 
 impl RenderOnce for SplitView {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        if !self.panes.is_empty() {
+            return self.render_panes(window, cx);
+        }
+        self.render_ratios(window, cx)
+    }
+}
+
+impl SplitView {
+    fn base_group(&self, horizontal: bool) -> ResizablePanelGroup {
+        ResizablePanelGroup::new(self.id.clone())
+            .orientation(if horizontal {
+                ResizableOrientation::Horizontal
+            } else {
+                ResizableOrientation::Vertical
+            })
+            .keyboard(ResizableKeyboard::Pixels {
+                step: RESIZE_STEP,
+                large: RESIZE_STEP_LARGE,
+            })
+    }
+
+    fn render_ratios(self, window: &mut Window, cx: &mut App) -> AnyElement {
         let n = self.children.len();
         let own: Entity<Option<Vec<f32>>> =
             window.use_keyed_state(child_id(&self.id, "ratios"), cx, |_, _| None);
@@ -400,6 +512,7 @@ impl RenderOnce for SplitView {
         let measure = use_layout_probe(&self.id, window, cx);
         let axis = self.axis;
         let horizontal = axis == SplitAxis::Horizontal;
+        let mut group = self.base_group(horizontal);
         let min_size = Rc::new(self.min_size);
         let apply: ResizeHandler = {
             let user = self.on_resize.clone();
@@ -415,110 +528,182 @@ impl RenderOnce for SplitView {
             })
         };
 
-        let mut root = div()
-            .id(self.id.clone())
-            .relative()
-            .size_full()
-            .flex()
-            .when(!horizontal, |d| d.flex_col())
-            .child(probe(&measure, None));
-
-        // Drag tracking (capture phase: keeps working outside the handle).
-        {
-            let id = self.id.clone();
-            let ratios = ratios.clone();
-            let min_size = min_size.clone();
+        let n_u = n;
+        let hair = px(stroke::HAIRLINE);
+        let rule = cx.theme().colors.border_subtle;
+        let to_ratios = {
             let apply = apply.clone();
-            root = root.on_drag_move::<ResizeDrag>(move |e, w, cx| {
-                let d = e.drag(cx);
-                if d.owner != id {
-                    return;
-                }
-                let ix = d.index;
-                hold_resize_cursor(axis, w, cx);
-                let b = e.bounds;
-                let (pos, extent) = if horizontal {
-                    (e.event.position.x - b.left(), b.size.width)
-                } else {
-                    (e.event.position.y - b.top(), b.size.height)
-                };
-                let extent = f32::from(extent);
-                if extent <= 0. {
-                    return;
-                }
-                let mins = mins_frac(&min_size, ratios.len(), extent);
-                let next = resize_at(&ratios, ix, f32::from(pos) / extent, &mins);
-                if next != ratios {
-                    apply(&next, w, cx);
-                }
-            });
-        }
-
-        let mut offset = 0.;
-        let count = n;
-        // Handles go after every pane so a pane's own fill never paints
-        // over the splitter of the boundary before it.
-        let mut handles = Vec::with_capacity(n.saturating_sub(1));
+            Rc::new(move |sizes: &[f32], w: &mut Window, cx: &mut App| {
+                let sum: f32 = sizes.iter().copied().sum::<f32>().max(f32::EPSILON);
+                let next: Vec<f32> = sizes.iter().map(|x| x / sum).collect();
+                apply(&next, w, cx);
+            }) as ResizeHandler
+        };
+        let a = to_ratios.clone();
+        let b = to_ratios;
+        group = group
+            .on_resize(move |s, w, cx| a(s, w, cx))
+            .on_layout(move |s, w, cx| b(s, w, cx));
+        let extent = extent_of(measure.read(cx), axis);
         for (i, (child, r)) in self.children.into_iter().zip(ratios.iter()).enumerate() {
-            let pane = div()
-                .flex_none()
-                .relative()
-                .overflow_hidden()
-                .when(horizontal, |d| d.h_full().w(relative(*r)))
-                .when(!horizontal, |d| d.w_full().h(relative(*r)))
-                .child(child);
-            root = root.child(pane);
-            offset += r;
-            if i + 1 < count {
-                let step_ratios = ratios.clone();
-                let measure = measure.clone();
-                let min_size = min_size.clone();
-                let apply_step = apply.clone();
-                let apply_reset = apply.clone();
-                let handle = ResizeHandle::new(child_id(&self.id, HANDLE_IDS[i.min(15)]), axis)
-                    .drag(ResizeDrag {
-                        owner: self.id.clone(),
-                        index: i,
-                    })
-                    .on_step(move |delta, w, cx| {
-                        let extent = extent_of(measure.read(cx), axis);
-                        let mins = mins_frac(&min_size, step_ratios.len(), extent);
-                        let next = nudge_ratios(&step_ratios, i, delta, extent, &mins);
-                        apply_step(&next, w, cx);
-                    })
-                    .on_reset(move |w, cx| apply_reset(&equal_ratios(count), w, cx));
-                let at = relative(offset);
-                handles.push(
-                    div()
-                        .absolute()
-                        .when(horizontal, |d| d.top_0().bottom_0().left(at).w(px(0.)))
-                        .when(!horizontal, |d| d.left_0().right_0().top(at).h(px(0.)))
-                        .child(handle),
-                );
+            let specified = match min_size.len() {
+                0 => 120.,
+                1 => min_size[0],
+                _ => min_size.get(i).copied().unwrap_or(0.),
+            };
+            let min_px = if extent > 0. {
+                specified.min(extent / n_u.max(1) as f32)
+            } else {
+                specified
+            };
+            let has_grip_after = i + 1 < n_u;
+            let stroke_trailing = has_grip_after && i == 0 && horizontal;
+            let stroke_leading = i > 0 && !(horizontal && i == 1);
+            let content = split_pane_with_stroke(
+                child,
+                horizontal,
+                stroke_leading,
+                stroke_trailing,
+                hair,
+                rule,
+            );
+            group = group.panel(
+                ResizablePanel::new()
+                    .size(*r * 100.)
+                    .min_size(0.)
+                    .min_px(min_px)
+                    .child(content),
+            );
+            if has_grip_after {
+                let reset = apply.clone();
+                let mut h = ResizableHandle::new().with_handle(true);
+                h = h.on_reset(move |w, cx| reset(&equal_ratios(n_u), w, cx));
+                group = group.handle(h);
             }
         }
-        root.children(handles)
+        group.into_any_element()
+    }
+
+    fn render_panes(self, _window: &mut Window, _cx: &mut App) -> AnyElement {
+        let horizontal = self.axis == SplitAxis::Horizontal;
+        let n = self.panes.len();
+        let user = self.on_resize.clone();
+        let pane_reset = self.on_pane_reset.clone();
+        let handle_style = self.handle_style;
+        let mut group = self.base_group(horizontal);
+        if let Some(f) = user {
+            let a = f.clone();
+            let b = f;
+            group = group
+                .on_resize(move |s, w, cx| a(s, w, cx))
+                .on_layout(move |s, w, cx| b(s, w, cx));
+        }
+
+        let defaults: Vec<Option<f32>> = self
+            .panes
+            .iter()
+            .map(|p| match p.size {
+                SplitPaneSize::Pixels { default, .. } => default,
+                _ => None,
+            })
+            .collect();
+
+        let hair = px(stroke::HAIRLINE);
+        let rule = _cx.theme().colors.border_subtle;
+        for (i, pane) in self.panes.into_iter().enumerate() {
+            let has_grip_after = i + 1 < n;
+            let content = match handle_style {
+                SplitHandleStyle::Grip => {
+                    let stroke_trailing = has_grip_after && i == 0 && horizontal;
+                    let stroke_leading = i > 0 && !(horizontal && i == 1);
+                    split_pane_with_stroke(
+                        pane.child,
+                        horizontal,
+                        stroke_leading,
+                        stroke_trailing,
+                        hair,
+                        rule,
+                    )
+                }
+                SplitHandleStyle::Rule { .. } => pane.child,
+            };
+            let panel = match pane.size {
+                SplitPaneSize::Flex => ResizablePanel::new().flex().child(content),
+                SplitPaneSize::Ratio(r) => ResizablePanel::new()
+                    .size(r * 100.)
+                    .min_size(0.)
+                    .child(content),
+                SplitPaneSize::Pixels {
+                    size,
+                    min,
+                    max,
+                    default: _,
+                } => ResizablePanel::new()
+                    .size_px(size)
+                    .min_px(min)
+                    .max_px(max)
+                    .child(content),
+            };
+            group = group.panel(panel);
+            if i + 1 >= n {
+                continue;
+            }
+            // Reset the pixel dock adjacent to this handle: the leading pane
+            // when it is a dock (left), otherwise the trailing pane (right /
+            // bottom).
+            let reset = defaults[i]
+                .map(|d| (i, d))
+                .or_else(|| defaults.get(i + 1).copied().flatten().map(|d| (i + 1, d)));
+            let mut h = match handle_style {
+                SplitHandleStyle::Grip => ResizableHandle::new().with_handle(true),
+                SplitHandleStyle::Rule { quiet } => ResizableHandle::new()
+                    .style(ResizableHandleStyle::Rule)
+                    .quiet(quiet),
+            };
+            if let (Some((ix, default)), Some(cb)) = (reset, pane_reset.clone()) {
+                h = h.on_reset(move |w, cx| cb(ix, default, w, cx));
+            }
+            group = group.handle(h);
+        }
+        group.into_any_element()
     }
 }
 
-const HANDLE_IDS: [&str; 16] = [
-    "handle-0",
-    "handle-1",
-    "handle-2",
-    "handle-3",
-    "handle-4",
-    "handle-5",
-    "handle-6",
-    "handle-7",
-    "handle-8",
-    "handle-9",
-    "handle-10",
-    "handle-11",
-    "handle-12",
-    "handle-13",
-    "handle-14",
-    "handle-15",
-];
+/// Wrap a split pane with an optional leading / trailing hairline.
+fn split_pane_with_stroke(
+    child: AnyElement,
+    horizontal: bool,
+    leading: bool,
+    trailing: bool,
+    hair: gpui::Pixels,
+    rule: gpui::Hsla,
+) -> AnyElement {
+    if !leading && !trailing {
+        return child;
+    }
+    let line = || div().flex_none().bg(rule);
+    if horizontal {
+        div()
+            .size_full()
+            .flex()
+            .flex_row()
+            .min_w_0()
+            .when(leading, |d| d.child(line().w(hair).h_full()))
+            .child(div().flex_1().min_w_0().h_full().child(child))
+            .when(trailing, |d| d.child(line().w(hair).h_full()))
+            .into_any_element()
+    } else {
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .min_h_0()
+            .when(leading, |d| d.child(line().h(hair).w_full()))
+            .child(div().flex_1().min_h_0().w_full().child(child))
+            .when(trailing, |d| d.child(line().h(hair).w_full()))
+            .into_any_element()
+    }
+}
 
 type GroupRenderer = Rc<dyn Fn(&TabGroupState, &mut Window, &mut App) -> AnyElement>;
 type PathResize = Rc<dyn Fn(&[usize], &[f32], &mut Window, &mut App)>;

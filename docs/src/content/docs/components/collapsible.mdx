@@ -47,6 +47,7 @@ Headless show / hide region (web `Collapsible`): click `trigger` to toggle `cont
 | Method | Description |
 | --- | --- |
 | `fn new(id: impl Into<ElementId>, trigger: impl IntoElement, content: impl Fn(&mut Window, &mut App) -> AnyElement + 'static) -> Self` | New collapsible region. |
+| `fn fill(mut self, fill: bool) -> Self` | Grow to fill leftover space when open (stacked panels). |
 | `fn open(mut self, open: bool) -> Self` | Controlled open state. |
 | `fn default_open(mut self, open: bool) -> Self` | Initial state when uncontrolled. |
 | `fn on_open_change(mut self, f: impl Fn(&bool, &mut Window, &mut App) + 'static) -> Self` | Called with the requested state. |

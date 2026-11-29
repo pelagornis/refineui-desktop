@@ -1,6 +1,6 @@
 ---
 title: Dock Area
-description: "Center content with docks on the left, right and bottom edges that resize, zoom and hide."
+description: "Center content with docks on the left, right and bottom edges that resize, zoom and hide. Built on nested `SplitView`s (pixel / flex panes, same grip handles as Split View)."
 sidebar:
   order: 87
 ---
@@ -9,15 +9,15 @@ sidebar:
 
 import Screenshot from '../../../components/Screenshot.astro';
 
-Center content with docks on the left, right and bottom edges that resize, zoom and hide.
+Center content with docks on the left, right and bottom edges that resize, zoom and hide. Built on nested `SplitView`s (pixel / flex panes, same grip handles as Split View).
 
 <Screenshot id="dock-area" alt="Dock Area variants and states" />
 
 ## Usage
 
-- `Dock::new(id, side)` is one window edge holding a `PanelGroup` (`.group(..)`) or any element (`.child(..)`). Its inner edge is a quiet resize handle; sizes are clamped to `.limits(min, max)` and reported through `on_resize`.
+- `Dock::new(id, side)` is one window edge holding a `PanelGroup` (`.group(..)`) or any element (`.child(..)`). Its inner edge is a quiet Resizable rule handle; sizes are clamped to `.limits(min, max)` and reported through `on_resize`.
 - The group header gets Maximize / Restore and Hide buttons (`on_zoom`, `on_hide`). Dropping a `PanelDrag` on the dock appends it (`on_drop`); while a panel drag hovers, the dock tints `backgroundBrandSubtle`.
-- `DockArea::new(id).center(..).dock(..)` lays out the center and its docks. While a panel is dragged, drop zones appear along the center's left, right and bottom edges so a panel can move to a hidden dock (`on_edge_drop`). `.zoomed(Some(side))` fills the area with that dock.
+- `DockArea::new(id).center(..).dock(..)` lays out the center and its docks as nested `SplitView`s (`SplitPaneSize::Pixels` docks, a `Flex` center, same grip handles and directional strokes as Split View). While a panel is dragged, drop zones appear along the center's left, right and bottom edges so a panel can move to a hidden dock (`on_edge_drop`). `.zoomed(Some(side))` fills the area with that dock.
 - Inside an `ApplicationShell`, pass the area to `.workspace(area)` so the docks become F6 focus regions. Keep the sizes in your `WorkspaceLayout` (`Docks`) to persist them.
 
 ```rust

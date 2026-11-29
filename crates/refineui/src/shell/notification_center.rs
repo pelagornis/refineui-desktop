@@ -8,11 +8,13 @@
 //! Opening slides in from the trailing edge over [`crate::motion::Motion::SHEET_ENTER`]
 //! (240ms, ease-out) with opacity; closing uses [`crate::motion::Motion::SHEET_LEAVE`]
 //! (180ms, ease-in). The panel stays mounted until the exit finishes, and the
-//! material blur travels with the plate (no delayed pop-in). While the sheet
-//! is traveling, a rest-sized overflow-hidden slot clips blur kernels and
-//! drop shadows so they cannot smear into the vacated region, and `.occlude()`
-//! is lifted so the backdrop is repainted every frame (occluding a fading
-//! plate would leave stale pixels behind). Reduced motion snaps.
+//! material blur travels with the plate (no delayed pop-in). Content clips in
+//! an inner overflow-hidden wrapper so the material's drop shadows are not
+//! trapped in the AABB corner pockets (which read as square afterimages).
+//! While the sheet is traveling, a rest-sized overflow-hidden slot clips blur
+//! kernels and drop shadows so they cannot smear into the vacated region, and
+//! `.occlude()` is lifted so the backdrop is repainted every frame (occluding
+//! a fading plate would leave stale pixels behind). Reduced motion snaps.
 //! Dismissing a notification slides and fades it out while the remaining cards
 //! collapse their height; new items fade and slide in.
 //!
@@ -455,10 +457,14 @@ impl RenderOnce for NotificationCenter {
         if self.inline {
             shadows = theme.shadow(Elevation::Shadow8);
         }
+        // Outset 0: a hairline-outset material is larger than the content box
+        // but keeps the same radius, so with overflow's axis-aligned clip the
+        // blur SDF sticks past the visible corner. Match Dialog — the material
+        // fills the content box and draws its own border when active.
         let plate = crate::material::backing(
             SurfaceKind::Sheet,
             px(radius::XX_LARGE),
-            stroke::HAIRLINE,
+            0.,
             theme.floating_fill(),
             Some(c.border_default),
             shadows,
@@ -546,10 +552,7 @@ impl RenderOnce for NotificationCenter {
             })
             .when_some(self.on_close, |d, f| {
                 d.child(
-                    Button::icon_only(child_id(&id, "close"), IconName::Dismiss)
-                        .size(ControlSize::Small)
-                        .variant(ButtonVariant::Ghost)
-                        .on_click(move |e, w, cx| f(e, w, cx)),
+                    Button::dismiss(child_id(&id, "close")).on_click(move |e, w, cx| f(e, w, cx)),
                 )
             });
 
@@ -642,14 +645,29 @@ impl RenderOnce for NotificationCenter {
             });
 
         // Full-width slide from the trailing edge; opacity follows the travel.
-        // The material layer is the first child of the clipped inner plate so
-        // blur moves with the panel instead of appearing after it settles.
+        // The material layer must NOT sit under the same overflow-hidden as
+        // the content: GPUI content masks are axis-aligned, so a clipped blur
+        // still draws its drop shadows in the AABB corner pockets outside the
+        // rounded SDF — the square “afterimage” at each corner. Shadows stay
+        // on the unclipped plate; list/header clip in an inner wrapper.
         // The outer slot occupies the resting bounds for the whole motion;
         // while traveling it clips smear from blur kernels / shadows, and
         // `.occlude()` is applied only at rest so a fading plate does not
         // punch a stale hole in the backdrop.
         let dx = sheet_travel(progress, width);
         let traveling = sheet_clips_travel(progress, self.inline);
+        let has_material = plate.layer.is_some();
+        let plate_radius = px(radius::XX_LARGE);
+        let content = div()
+            .relative()
+            .size_full()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .overflow_hidden()
+            .rounded(plate_radius)
+            .child(header)
+            .child(list);
         let plate_el = div()
             .relative()
             .flex()
@@ -657,10 +675,13 @@ impl RenderOnce for NotificationCenter {
             .w(self.width)
             .when_some(self.max_height, |d, h| d.max_h(h))
             .when(!self.inline, |d| d.h_full())
-            .overflow_hidden()
-            .rounded(px(radius::XX_LARGE))
-            .border(px(stroke::HAIRLINE))
-            .border_color(plate.border)
+            .rounded(plate_radius)
+            // Opaque path: CSS hairline. Material path: the layer paints the
+            // border — a CSS border would inset the content box and reopen an
+            // outset/radius mismatch against the blur SDF.
+            .when(!has_material, |d| {
+                d.border(px(stroke::HAIRLINE)).border_color(plate.border)
+            })
             .bg(plate.fill)
             .shadow(plate.shadows)
             .children(plate.layer)
@@ -668,8 +689,7 @@ impl RenderOnce for NotificationCenter {
             .ml(px(dx))
             .opacity(progress)
             .text_color(c.foreground_primary)
-            .child(header)
-            .child(list);
+            .child(content);
         div()
             .id(self.id)
             .relative()
@@ -678,7 +698,7 @@ impl RenderOnce for NotificationCenter {
             .w(self.width)
             .when_some(self.max_height, |d, h| d.max_h(h))
             .when(!self.inline, |d| d.h_full())
-            .when(traveling, |d| d.overflow_hidden())
+            .when(traveling, |d| d.overflow_hidden().rounded(plate_radius))
             .child(plate_el)
             .into_any_element()
     }

@@ -14,7 +14,7 @@ use crate::components::positioning::{
     AnchorAlign, AnchorSide, CollisionOptions, PlacementRect, PlacementViewport, place_anchored,
 };
 use crate::motion::{child_id, presence, probe, use_layout_probe};
-use crate::{ActiveTheme, Button, ButtonVariant, ControlSize, Elevation, IconName, StyledExt};
+use crate::{ActiveTheme, Button, Elevation, StyledExt};
 
 /// Content builder: receives a `close` callback.
 pub type PopoverContent = Rc<dyn Fn(Rc<dyn Fn(&mut App)>, &mut Window, &mut App) -> AnyElement>;
@@ -205,9 +205,7 @@ pub fn popover_panel_at(
                             )
                             .when_some(close, |d, close| {
                                 d.child(
-                                    Button::icon_only("refineui-popover-close", IconName::Dismiss)
-                                        .variant(ButtonVariant::Ghost)
-                                        .size(ControlSize::Small)
+                                    Button::dismiss("refineui-popover-close")
                                         .on_click(move |_, _, cx| close(cx)),
                                 )
                             }),

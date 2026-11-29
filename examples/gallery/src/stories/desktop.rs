@@ -1204,11 +1204,10 @@ fn notification_center(w: &mut Window, cx: &mut App) -> AnyElement {
             dismissed.update(cx, |v, _| v.clear());
         }
     });
-    let mid = NotificationCenter::new("story-nc-mid")
-        .sample_progress(0.45)
-        .width(px(360.))
-        .max_height(px(520.))
-        .notifications(sample_notifications(cx));
+    // The empty card is a separate inline example of the empty state. Do
+    // not leave a mid-slide still in this scene: a frozen, clipped,
+    // semi-transparent panel looks like a leftover after the real center
+    // closes. The enter / leave motion is documented on the component.
     div()
         .relative()
         .w(px(772.))
@@ -1217,16 +1216,6 @@ fn notification_center(w: &mut Window, cx: &mut App) -> AnyElement {
         .overflow_hidden()
         .child(wallpaper(cx))
         .child(div().absolute().left(px(16.)).top(px(16.)).child(toggle))
-        .child(
-            div()
-                .absolute()
-                .left(px(16.))
-                .top(px(56.))
-                .w(px(300.))
-                .h(px(360.))
-                .overflow_hidden()
-                .child(mid),
-        )
         .child(div().absolute().left(px(16.)).bottom(px(16.)).child(empty))
         .child(
             div()

@@ -200,6 +200,18 @@ impl Button {
         this
     }
 
+    /// Ghost icon-only chrome control (panel headers, overlays, tool windows).
+    pub fn ghost_icon(id: impl Into<ElementId>, icon: IconName) -> Self {
+        Self::icon_only(id, icon)
+            .variant(ButtonVariant::Ghost)
+            .size(ControlSize::Small)
+    }
+
+    /// Dismiss / close: ghost `sm` with the dismiss glyph (web `DialogClose`).
+    pub fn dismiss(id: impl Into<ElementId>) -> Self {
+        Self::ghost_icon(id, IconName::Dismiss).icon_size(IconSize::Small)
+    }
+
     /// Visual variant.
     pub fn variant(mut self, variant: ButtonVariant) -> Self {
         self.variant = Some(variant);

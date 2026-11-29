@@ -15,7 +15,7 @@ The property sheet of the current selection, in collapsible sections.
 
 ## Usage
 
-- `InspectorSection::new(title)` is a collapsible group (a Panel header) of `.row(label, value)` rows: labels in Body 3 `foregroundSecondary` in a fixed 96px column, values in the rest; rows are at least `row_height` tall.
+- `InspectorSection::new(title)` is a `Panel` built on `Collapsible`: a collapsible header over `.row(label, value)` rows. Labels are Body 3 `foregroundSecondary` in a fixed 96px column, values take the rest; rows are at least `row_height` tall.
 - With no sections the inspector shows an empty state ("No selection" by default, `.empty_text(..)` to change it). Long sheets scroll.
 - It usually lives in the right dock.
 

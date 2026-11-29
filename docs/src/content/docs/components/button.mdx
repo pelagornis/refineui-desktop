@@ -16,7 +16,7 @@ Primary, secondary, outline and ghost buttons in three sizes, with icons, loadin
 ## Usage
 
 - Buttons are focusable with Tab and activate on click, Enter or Space.
-- Use `Button::icon_only` for toolbar actions and always give it a `tooltip`.
+- Use `Button::icon_only` for toolbar actions and always give it a `tooltip`. Panel chrome and overlays use `Button::ghost_icon` / `Button::dismiss`.
 - `loading(true)` swaps the leading icon for a spinner and blocks clicks.
 
 ```rust
@@ -54,6 +54,8 @@ A push button. Focusable (Tab), activates on click, Enter or Space.
 | --- | --- |
 | `fn new(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Self` | Labelled button. |
 | `fn icon_only(id: impl Into<ElementId>, icon: IconName) -> Self` | Icon-only button (web `layout="icon"`). Give it a `Self::tooltip` for accessibility. |
+| `fn ghost_icon(id: impl Into<ElementId>, icon: IconName) -> Self` | Ghost icon-only chrome control (panel headers, overlays, tool windows). |
+| `fn dismiss(id: impl Into<ElementId>) -> Self` | Dismiss / close: ghost `sm` with the dismiss glyph (web `DialogClose`). |
 | `fn variant(mut self, variant: ButtonVariant) -> Self` | Visual variant. |
 | `fn size(mut self, size: ControlSize) -> Self` | Control size. |
 | `fn icon(mut self, icon: IconName) -> Self` | Leading icon. |

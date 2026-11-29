@@ -107,7 +107,8 @@ pub mod prelude {
     pub use crate::workspace::{
         Dock, DockArea, DockSide, DocumentTab, Inspector, InspectorSection, PaneNode, PaneTree,
         Panel, PanelDrag, PanelEntry, PanelGroup, PanelGroupMode, ResizeHandle, SplitAxis,
-        SplitView, TabBar, TabCommand, TabDrag, TabGroup, WorkspaceLayout, ZoomTarget,
+        SplitHandleStyle, SplitPaneSize, SplitView, TabBar, TabCommand, TabDrag, TabGroup,
+        WorkspaceLayout, ZoomTarget,
     };
     pub use crate::{
         ActiveTheme, Appearance, ControlSize, Density, Elevation, Icon, IconName, IconSize,

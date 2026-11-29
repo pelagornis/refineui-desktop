@@ -296,6 +296,7 @@ pub struct Collapsible {
     open: Option<bool>,
     default_open: bool,
     on_open_change: Option<Rc<dyn Fn(&bool, &mut Window, &mut App)>>,
+    fill: bool,
 }
 
 impl Collapsible {
@@ -312,7 +313,14 @@ impl Collapsible {
             open: None,
             default_open: false,
             on_open_change: None,
+            fill: false,
         }
+    }
+
+    /// Grow to fill leftover space when open (stacked panels).
+    pub fn fill(mut self, fill: bool) -> Self {
+        self.fill = fill;
+        self
     }
 
     /// Controlled open state.
@@ -340,13 +348,23 @@ impl RenderOnce for Collapsible {
         let state = window.use_keyed_state(child_id(&self.id, "open"), cx, move |_, _| initial);
         let is_open = self.open.unwrap_or(*state.read(cx));
         let content = self.content.clone();
-        let panel = collapse_panel(&self.id, is_open, window, cx, move |w, cx| content(w, cx));
+        let panel = crate::components::disclosure::collapse_panel_with(
+            &self.id,
+            is_open,
+            self.fill,
+            window,
+            cx,
+            move |w, cx| content(w, cx),
+        );
         let on_change = self.on_open_change.clone();
         let controlled = self.open.is_some();
         div()
             .w_full()
             .flex()
             .flex_col()
+            .min_h_0()
+            .when(self.fill && is_open, |d| d.flex_1())
+            .when(!self.fill || !is_open, |d| d.flex_none())
             .child(
                 div()
                     .id(child_id(&self.id, "trigger"))
@@ -365,6 +383,18 @@ impl RenderOnce for Collapsible {
                     })
                     .child(self.trigger),
             )
-            .children(panel)
+            .children(panel.map(|p| {
+                if self.fill && is_open {
+                    div()
+                        .flex_1()
+                        .min_h_0()
+                        .flex()
+                        .flex_col()
+                        .child(p)
+                        .into_any_element()
+                } else {
+                    p
+                }
+            }))
     }
 }

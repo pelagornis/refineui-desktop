@@ -13,7 +13,11 @@
 //!   menu ([`TabCommand`]). Tabs drag ([`TabDrag`], [`DragPreview`] chip)
 //!   to reorder (a [`DropIndicator`] marks the slot) or to another group.
 //!   When tabs overflow the strip scrolls (the active tab is kept in view)
-//!   and a chevron lists every tab. The strip is one tab stop: ← / →
+//!   and a chevron lists every tab. Document features (dirty, pin,
+//!   preview, overflow, close, context menu, drop-to-split) go past
+//!   what [`crate::Tabs`] covers, so the strip is not a thin Tabs
+//!   wrapper; it shares the roving-keyboard helper and the sliding
+//!   brand underline pattern. The strip is one tab stop: ← / →
 //!   activate the neighbour, Home / End the ends.
 //! * [`TabGroup`] — bar + content. While a tab is dragged over the
 //!   content a [`DropZone`] shows where it lands: the middle joins the

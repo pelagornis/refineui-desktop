@@ -20,9 +20,7 @@ use refineui_foundation::{radius, size::component, spacing, typography::role};
 use smallvec::SmallVec;
 
 use crate::motion::{Motion, Presence, child_id, presence};
-use crate::{
-    ActiveTheme, Button, ButtonVariant, ControlSize, Elevation, IconName, IconSize, StyledExt,
-};
+use crate::{ActiveTheme, Button, Elevation, StyledExt};
 
 /// Close callback.
 pub type CloseHandler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
@@ -164,12 +162,9 @@ impl ParentElement for Dialog {
     }
 }
 
-/// Web `DialogClose` / drawer close: ghost `sm` icon button, 20px dismiss icon.
+/// Web `DialogClose` / drawer close via [`Button::dismiss`].
 fn close_button(id: ElementId, on_close: Option<CloseHandler>) -> AnyElement {
-    Button::icon_only(id, IconName::Dismiss)
-        .variant(ButtonVariant::Ghost)
-        .size(ControlSize::Small)
-        .icon_size(IconSize::Small)
+    Button::dismiss(id)
         .on_click(move |_, w, cx| {
             if let Some(h) = &on_close {
                 h(w, cx)

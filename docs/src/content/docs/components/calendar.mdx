@@ -18,7 +18,7 @@ Month grid date picker with month navigation.
 - Matches the web `Calendar`: a 256px-min card (`p-medium`, `roundedXXLarge`) with prev / next chevrons at the ends of the header and ghost month (`Jan`…) and year selects between them; the year list runs from 50 years before the earlier of the viewed and current year to 10 after the later one.
 - The grid always has six week rows (42 cells). Days outside the month are dimmed; clicking one jumps to its month. There is no "today" mark (the web has none).
 - `week_starts_on(1)` starts weeks on Monday (web `weekStartsOn`; default 0 = Sunday).
-- `Calendar::range` shows two months side by side. Each month is headed by the same ghost month and year Selects as single mode (prev chevron on the left month, next on the right, the Selects centered; picking in the right month moves the view so that month shows the pick). The web shows a `subtitleMd` “November 2026” caption there; RefineUI desktop keeps both modes alike. Other-month slots stay empty, the endpoints are brand cells on a band and the days between are square `backgroundPrimaryHover` cells. A reversed range is swapped.
+- `Calendar::range` shows two months side by side. Each month is headed by a plain “November 2026” text title, centered between the prev chevron (left month) and the next chevron (right month); there are no Selects, the chevrons page both months. The web sets that caption in `subtitleMd`; RefineUI desktop uses the small Select trigger's text token (`captionMd`, `foregroundPrimary`), so it reads like the single-mode month / year labels. Other-month slots stay empty, the endpoints are brand cells on a band and the days between are square `backgroundPrimaryHover` cells. A reversed range is swapped.
 
 ```rust
 use refineui::prelude::*;

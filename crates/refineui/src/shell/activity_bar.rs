@@ -13,9 +13,8 @@
 //! `borderSubtle` on its inner edge.
 //!
 //! **Badges** ([`ActivityItem::badge`] / [`ActivityItem::dot`]) sit on the
-//! icon's top-right corner, fully inside the item, and wear a 2px ring in the
-//! colour behind them (the plate when it shows, else the bar or the folder
-//! group), so they never touch the bar's edge, the indicator or a group
+//! icon's top-right corner with no ring or outline around them (just the
+//! badge fill), and never reach the bar's edge, the indicator or a group
 //! outline. Corner badges are a compact pill (14px, 9px digits) that spells
 //! out at most [`ActivityBar::corner_badge_max`] (default 9, so `9+`), keeping
 //! the icon readable; the tooltip then carries the full count. With labels
@@ -56,9 +55,7 @@ use gpui::{
 use refineui_foundation::{radius, size::icon, spacing, stroke, typography::role};
 
 use crate::interaction::dnd::{DropEdge, drop_edge, insertion_index};
-use crate::motion::{
-    Motion, TrackInteraction, animate, child_id, focus_visible, mix, use_interaction,
-};
+use crate::motion::{Motion, TrackInteraction, animate, child_id, focus_visible, use_interaction};
 use crate::platform::ScrollbarStyle;
 use crate::{
     ActiveTheme, AnchorSide, BadgeVariant, DragPreview, DropIndicator, Icon, IconName, IconSize,
@@ -601,13 +598,11 @@ fn badge_colors(v: BadgeVariant, c: &crate::ThemeColors) -> (Hsla, Hsla) {
 
 /// Row count-badge height.
 const BADGE_H: f32 = 16.;
-/// Corner count-badge height (without its ring): a compact pill so it only
-/// covers the icon's corner.
+/// Corner count-badge height: a compact pill so it only covers the icon's
+/// corner.
 const CORNER_BADGE_H: f32 = 14.;
-/// Dot-badge size (without its ring).
+/// Dot-badge size.
 const DOT: f32 = 8.;
-/// Ring that separates a corner badge from what is behind it.
-const RING: f32 = stroke::THICK;
 
 /// Most a corner count badge may overhang its icon box (into the bar's own
 /// padding, never across the bar edge, the indicator or a folder outline).
@@ -633,13 +628,13 @@ pub fn badge_offset(
     let corner_right = (box_w - icon_size) / 2.;
     match badge {
         ItemBadge::Dot => {
-            let outer = DOT + 2. * RING;
+            let outer = DOT;
             let top = (corner_top - outer / 2. + spacing::XXX_SMALL).max(0.);
             let right = (corner_right - outer / 2. + spacing::XXX_SMALL).max(0.);
             (top, right)
         }
         ItemBadge::Count(_) => {
-            let outer = CORNER_BADGE_H + 2. * RING;
+            let outer = CORNER_BADGE_H;
             let clamp = |v: f32| v.clamp(0., CORNER_BADGE_OVERHANG);
             // Centre of a one-digit pill `XXX_SMALL + 1` beyond the corner.
             let out = spacing::XXX_SMALL + 1.;
@@ -674,7 +669,6 @@ struct Ctx<'a> {
     side: BarSide,
     labels: ActivityLabels,
     indicator: ActiveIndicator,
-    bar_bg: Hsla,
     size: f32,
     thickness: f32,
     selected: Option<&'a SharedString>,
@@ -798,34 +792,28 @@ fn face(item: &ActivityItem, ink: Hsla, open: bool) -> AnyElement {
     }
 }
 
-/// A row badge (`ring: None`, full size, `99+`) or a corner badge (compact
-/// pill in a ring, capped at `corner_max`).
+/// A row badge (full size, `99+`) or a corner badge (`corner`: compact pill
+/// capped at `corner_max`). Neither has a ring or outline.
 fn badge_el(
     b: ItemBadge,
     variant: BadgeVariant,
-    ring: Option<Hsla>,
+    corner: bool,
     corner_max: u32,
     cx: &App,
 ) -> gpui::Div {
     let c = cx.theme().colors;
     let (fill, ink) = badge_colors(variant, &c);
-    let corner = ring.is_some();
-    let ring_w = if corner { 2. * RING } else { 0. };
     let (h, text_size, pad, text) = if corner {
         (CORNER_BADGE_H, 9., 3., b.label(corner_max))
     } else {
         (BADGE_H, 10., spacing::XX_SMALL, b.text())
     };
-    let d = div()
-        .flex_none()
-        .rounded_full()
-        .bg(fill)
-        .when_some(ring, |d, r| d.border(px(RING)).border_color(r));
+    let d = div().flex_none().rounded_full().bg(fill);
     match text {
-        None => d.size(px(DOT + ring_w)),
+        None => d.size(px(DOT)),
         Some(text) => d
-            .h(px(h + ring_w))
-            .min_w(px(h + ring_w))
+            .h(px(h))
+            .min_w(px(h))
             .px(px(pad))
             .flex()
             .items_center()
@@ -839,15 +827,8 @@ fn badge_el(
 }
 
 /// One item: plate, face, badge, indicator, tooltip and the drag / click
-/// wiring. `behind` is the colour under the item (bar or folder group).
-fn tile(
-    item: ActivityItem,
-    role: Role,
-    behind: Hsla,
-    t: &Ctx,
-    window: &mut Window,
-    cx: &mut App,
-) -> AnyElement {
+/// wiring.
+fn tile(item: ActivityItem, role: Role, t: &Ctx, window: &mut Window, cx: &mut App) -> AnyElement {
     let theme = cx.theme().clone();
     let c = theme.colors;
     let horizontal = t.side.is_horizontal();
@@ -888,8 +869,6 @@ fn tile(
         cx,
     );
     let ink = animate(child_id(&iid, "ink"), ink_target, Motion::FAST, window, cx);
-    // What a badge ring must match: the plate where it shows, else `behind`.
-    let ring = mix(behind, plate.opacity(1.), plate.a);
 
     let focus_ring = t.focused && t.cursor.as_ref() == Some(&item.id) && focus_visible(cx);
     let state = ActivityItemState {
@@ -918,14 +897,17 @@ fn tile(
     };
     let badge = item.displayed_badge();
     let corner_badge = (!beside).then_some(badge).flatten().map(|b| {
-        // Clear space around the box: the bar padding across the bar (less a
-        // folder group's inset), keeping `XXX_SMALL` from any edge.
-        let child_inset = if role == Role::Child {
-            spacing::XXX_SMALL
-        } else {
-            0.
-        };
-        let room = |cross: f32| (t.thickness - cross) / 2. - child_inset - spacing::XXX_SMALL;
+        // Clear space around the box into the bar padding. Folder members also
+        // keep `XXX_SMALL` clear of the recessed group outline (same inset as
+        // `folder_group`'s plate), so the badge never kisses that edge.
+        let group_outline = spacing::X_SMALL - spacing::XXX_SMALL;
+        let edge_clear = spacing::XXX_SMALL
+            + if role == Role::Child {
+                group_outline
+            } else {
+                0.
+            };
+        let room = |cross: f32| ((t.thickness - cross) / 2. - edge_clear).max(0.);
         let slack = if horizontal {
             (0., room(box_h))
         } else {
@@ -936,18 +918,12 @@ fn tile(
             .absolute()
             .top(px(top))
             .right(px(right))
-            .child(badge_el(
-                b,
-                item.badge_variant,
-                Some(ring),
-                t.corner_max,
-                cx,
-            ))
+            .child(badge_el(b, item.badge_variant, true, t.corner_max, cx))
     });
     let row_badge = beside
         .then_some(badge)
         .flatten()
-        .map(|b| badge_el(b, item.badge_variant, None, t.corner_max, cx));
+        .map(|b| badge_el(b, item.badge_variant, false, t.corner_max, cx));
 
     let icon_box = div()
         .relative()
@@ -1314,8 +1290,7 @@ fn folder_group(
         cx,
     );
     let group_bg = c.background_surface_hover;
-    let behind = mix(t.bar_bg, group_bg, open_t);
-    let head = tile(item, Role::Main(main_ix), behind, t, window, cx);
+    let head = tile(item, Role::Main(main_ix), t, window, cx);
     if horizontal {
         // No height to animate: members appear inline.
         return div()
@@ -1339,7 +1314,7 @@ fn folder_group(
                         d.children(
                             members
                                 .into_iter()
-                                .map(|m| tile(m, Role::Child, group_bg, t, window, cx)),
+                                .map(|m| tile(m, Role::Child, t, window, cx)),
                         )
                     }),
             )
@@ -1352,14 +1327,14 @@ fn folder_group(
             .items_center()
             .gap(px(spacing::XXX_SMALL))
             .pb(px(spacing::XXX_SMALL))
-            .children(
-                members
-                    .into_iter()
-                    .map(|m| tile(m, Role::Child, group_bg, t, w, cx)),
-            )
+            .children(members.into_iter().map(|m| tile(m, Role::Child, t, w, cx)))
             .into_any_element()
     });
+    // Match the recessed plate's horizontal inset. Members use the full bar
+    // width (same as main tiles) so corner badges are not clipped by a
+    // narrower overflow parent — they stay in the padding inside the outline.
     let inset = spacing::XXX_SMALL;
+    let plate_inset = spacing::X_SMALL - inset;
     div()
         .relative()
         .flex_none()
@@ -1373,15 +1348,15 @@ fn folder_group(
                 .absolute()
                 .top_0()
                 .bottom_0()
-                .left(px(spacing::X_SMALL - inset))
-                .right(px(spacing::X_SMALL - inset))
+                .left(px(plate_inset))
+                .right(px(plate_inset))
                 .rounded(px(radius::LARGE + inset))
                 .bg(group_bg.opacity(open_t))
                 .border(px(stroke::HAIRLINE))
                 .border_color(c.border_subtle.opacity(open_t)),
         )
         .child(head)
-        .children(panel.map(|p| div().w(px(t.thickness - 2. * spacing::X_SMALL)).child(p)))
+        .children(panel.map(|p| div().w(px(t.thickness)).child(p)))
         .into_any_element()
 }
 
@@ -1454,7 +1429,6 @@ impl RenderOnce for ActivityBar {
             side,
             labels,
             indicator: self.indicator,
-            bar_bg,
             size: d.activity_item,
             thickness,
             selected: self.selected.as_ref(),
@@ -1478,7 +1452,7 @@ impl RenderOnce for ActivityBar {
                     main_ix += 1;
                 }
                 Entry::Item(item) => {
-                    list.push(tile(item, Role::Main(main_ix), bar_bg, &t, window, cx));
+                    list.push(tile(item, Role::Main(main_ix), &t, window, cx));
                     main_ix += 1;
                 }
                 Entry::Section(title) => list.push(section(title, &t, cx)),
@@ -1487,7 +1461,7 @@ impl RenderOnce for ActivityBar {
         let footer_list: Vec<AnyElement> = self
             .footer_items
             .into_iter()
-            .map(|item| tile(item, Role::Footer, bar_bg, &t, window, cx))
+            .map(|item| tile(item, Role::Footer, &t, window, cx))
             .collect();
 
         let keys = cursor_state.clone();
@@ -1770,7 +1744,7 @@ mod tests {
         for size in [32., 36., 44.] {
             // Dots: on the icon corner, inside the box.
             let (top, right) = badge_offset(ItemBadge::Dot, size, size, icon::SMALL, (4., 4.));
-            let outer = DOT + 2. * RING;
+            let outer = DOT;
             assert!(top >= 0. && right >= 0., "{size}");
             assert!(top + outer <= size && right + outer <= size, "{size}");
             let corner = (size + icon::SMALL) / 2.;
@@ -1780,7 +1754,7 @@ mod tests {
             for slack in [(0., 0.), (4., 0.), (0., 4.), (9., 9.)] {
                 let (top, right) =
                     badge_offset(ItemBadge::Count(5), size, size, icon::SMALL, slack);
-                let outer = CORNER_BADGE_H + 2. * RING;
+                let outer = CORNER_BADGE_H;
                 assert!(
                     top >= -slack.1.min(CORNER_BADGE_OVERHANG),
                     "{size} {slack:?}"

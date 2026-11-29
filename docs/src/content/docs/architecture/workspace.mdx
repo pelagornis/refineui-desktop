@@ -9,11 +9,11 @@ sidebar:
 
 | Component | Role |
 | --- | --- |
-| [Split View](/workspace/split-view/) | Two or more panes along an axis, separated by resize handles. Ratios are fractions; each pane has a minimum size. |
-| [Panel Group](/workspace/panel-group/) | `Panel`s in one dock slot, as tabs (`PanelGroupMode::Tabs`) or stacked collapsible headers (`Stack`). |
+| [Split View](/workspace/split-view/) | Two or more panes along an axis, separated by resize handles. Built on `ResizablePanelGroup`. Ratios are fractions; each pane has a minimum size. |
+| [Panel Group](/workspace/panel-group/) | `Panel`s in one dock slot, as a `Tabs` tool strip (`PanelGroupMode::Tabs`) or stacked `Collapsible` headers (`Stack`). |
 | [Dock Area](/workspace/dock-area/) | The center plus left, right and bottom `Dock`s. Each dock holds a panel group, is resizable within its limits, can be zoomed and accepts panel drops. |
 | [Tab Group](/workspace/tab-group/) | Documents in one pane: a `TabBar` of `DocumentTab`s (dirty dot, pinned, preview, close button on hover *and* on focus / active) plus content. |
-| [Inspector](/workspace/inspector/) | A property grid of collapsible `InspectorSection`s for the right dock. |
+| [Inspector](/workspace/inspector/) | A property grid of `InspectorSection`s (each a `Panel` / `Collapsible`) for the right dock. |
 | [Floating Panel](/workspace/floating-panel/) | A tool window with its own titlebar: `FloatingPanelFrame` inside a window, or `open_floating_panel` for a separate OS window (blurred background on macOS). |
 | Editor | The center content for a document type comes from the app; RefineUI supplies the chrome around it. |
 

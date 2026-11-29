@@ -7,10 +7,7 @@ use gpui::{
 use refineui_foundation::{radius, spacing, typography::role};
 use smallvec::SmallVec;
 
-use crate::{
-    ActiveTheme, Button, ButtonVariant, ClickHandler, ControlSize, Icon, IconName, IconSize,
-    StyledExt,
-};
+use crate::{ActiveTheme, Button, ClickHandler, Icon, IconName, IconSize, StyledExt};
 
 /// Alert intent.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -214,10 +211,7 @@ impl RenderOnce for Alert {
                             )
                             .when_some(self.on_close, |d, handler| {
                                 d.child(
-                                    Button::icon_only(close_id, IconName::Dismiss)
-                                        .variant(ButtonVariant::Ghost)
-                                        .size(ControlSize::Small)
-                                        .icon_size(IconSize::Small)
+                                    Button::dismiss(close_id)
                                         .on_click(move |e, w, cx| handler(e, w, cx)),
                                 )
                             }),
