@@ -19,16 +19,24 @@ pub enum DropEdge {
 
 /// Drop position along a row of `extent` px (height for rows, width for
 /// tabs) at `offset` px from its start. With `allow_inside` the middle
-/// half means [`DropEdge::Inside`]; otherwise the row splits in two.
+/// band means [`DropEdge::Inside`]; otherwise the row splits in two.
 pub fn drop_edge(offset: f32, extent: f32, allow_inside: bool) -> DropEdge {
+    drop_edge_band(offset, extent, if allow_inside { 0.25 } else { 0.5 })
+}
+
+/// Like [`drop_edge`], but `edge` is the outer fraction for Before/After
+/// (e.g. `0.2` → Inside is the middle 60%). Use a smaller `edge` when
+/// nesting should be easy to hit (Activity Bar folders).
+pub fn drop_edge_band(offset: f32, extent: f32, edge: f32) -> DropEdge {
     if extent <= 0.0 {
         return DropEdge::After;
     }
     let t = (offset / extent).clamp(0.0, 1.0);
-    if allow_inside {
-        if t < 0.25 {
+    let edge = edge.clamp(0.05, 0.5);
+    if edge < 0.5 {
+        if t < edge {
             DropEdge::Before
-        } else if t > 0.75 {
+        } else if t > 1.0 - edge {
             DropEdge::After
         } else {
             DropEdge::Inside

@@ -59,8 +59,8 @@ pub(super) fn stories() -> Vec<Story> {
             id: "activity-bar",
             name: "Activity Bar",
             group: StoryGroup::Desktop,
-            summary: "Top-level destinations: icon-only with tooltips, expanded with sections and folders, captions, horizontal bars, badges, disabled items, drag-to-reorder.",
-            shot: (980., 600.),
+            summary: "Folders by default with nest / extract / reorder DnD, click to expand or collapse, plus expanded, caption and horizontal layouts.",
+            shot: (920., 560.),
             render: activity_bar,
         },
         Story {
@@ -468,32 +468,326 @@ fn status_bar(w: &mut Window, cx: &mut App) -> AnyElement {
         .into_any_element()
 }
 
+/// Leaf / folder node for the nestable Activity Bar gallery demo.
+#[derive(Clone)]
+enum AbNode {
+    Leaf {
+        id: SharedString,
+        label: SharedString,
+        icon: IconName,
+        badge: Option<u32>,
+        disabled: bool,
+    },
+    Folder {
+        id: SharedString,
+        label: SharedString,
+        open: bool,
+        icon: IconName,
+        kids: Vec<AbNode>,
+    },
+}
+
+impl AbNode {
+    fn leaf(id: &str, label: &str, icon: IconName) -> Self {
+        Self::Leaf {
+            id: SharedString::from(id.to_owned()),
+            label: SharedString::from(label.to_owned()),
+            icon,
+            badge: None,
+            disabled: false,
+        }
+    }
+
+    fn badge(mut self, n: u32) -> Self {
+        if let Self::Leaf { badge, .. } = &mut self {
+            *badge = Some(n);
+        }
+        self
+    }
+
+    fn disabled(mut self) -> Self {
+        if let Self::Leaf { disabled, .. } = &mut self {
+            *disabled = true;
+        }
+        self
+    }
+
+    fn folder(id: &str, label: &str, kids: Vec<AbNode>) -> Self {
+        Self::Folder {
+            id: SharedString::from(id.to_owned()),
+            label: SharedString::from(label.to_owned()),
+            open: true,
+            icon: IconName::Folder,
+            kids,
+        }
+    }
+
+    fn id(&self) -> &SharedString {
+        match self {
+            Self::Leaf { id, .. } | Self::Folder { id, .. } => id,
+        }
+    }
+
+    fn is_folder(&self) -> bool {
+        matches!(self, Self::Folder { .. })
+    }
+
+    fn into_activity(self) -> ActivityItem {
+        match self {
+            Self::Leaf {
+                id,
+                label,
+                icon,
+                badge,
+                disabled,
+            } => {
+                let mut item = ActivityItem::icon(id, label, icon).disabled(disabled);
+                if let Some(n) = badge {
+                    item = item.badge(n);
+                }
+                item
+            }
+            Self::Folder {
+                id,
+                label,
+                open,
+                icon,
+                kids,
+            } => ActivityItem::folder(id, label, kids.into_iter().map(Self::into_activity))
+                .default_open(open)
+                .folder_icon(icon),
+        }
+    }
+}
+
+fn ab_default_tree() -> Vec<AbNode> {
+    vec![
+        AbNode::leaf("explorer", "Explorer", IconName::Document),
+        AbNode::leaf("search", "Search", IconName::Search),
+        AbNode::folder(
+            "tools",
+            "Tools",
+            vec![
+                AbNode::leaf("git", "Source Control", IconName::Git).badge(4),
+                AbNode::leaf("debug", "Run and Debug", IconName::Bug),
+                AbNode::leaf("extensions", "Extensions", IconName::Cube),
+            ],
+        ),
+        AbNode::leaf("issues", "Issues", IconName::ErrorCircle).badge(128),
+        AbNode::leaf("deploy", "Deploy (offline)", IconName::Cloud).disabled(),
+    ]
+}
+
+/// Remove `id` from the tree; dissolve a folder that would be left with ≤1 child.
+fn ab_take_by_id(tree: &mut Vec<AbNode>, id: &str) -> Option<AbNode> {
+    if let Some(i) = tree.iter().position(|n| n.id().as_ref() == id) {
+        return Some(tree.remove(i));
+    }
+    let mut folder_ix = None;
+    for (i, n) in tree.iter_mut().enumerate() {
+        if let AbNode::Folder { kids, .. } = n
+            && let Some(found) = ab_take_by_id(kids, id)
+        {
+            folder_ix = Some((i, found));
+            break;
+        }
+    }
+    let (i, found) = folder_ix?;
+    let dissolve = matches!(&tree[i], AbNode::Folder { kids, .. } if kids.len() <= 1);
+    if dissolve {
+        let AbNode::Folder { kids, .. } = tree.remove(i) else {
+            return Some(found);
+        };
+        for (offset, kid) in kids.into_iter().enumerate() {
+            tree.insert(i + offset, kid);
+        }
+    }
+    Some(found)
+}
+
+fn ab_nest_safe(tree: &mut Vec<AbNode>, from: usize, onto: usize) {
+    if from == onto || from >= tree.len() || onto >= tree.len() {
+        return;
+    }
+    if tree[from].is_folder() {
+        return;
+    }
+    let moving = tree.remove(from);
+    let onto = if onto > from { onto - 1 } else { onto };
+    if onto >= tree.len() {
+        tree.push(moving);
+        return;
+    }
+    match &mut tree[onto] {
+        AbNode::Folder { kids, open, .. } => {
+            kids.push(moving);
+            *open = true;
+        }
+        AbNode::Leaf { .. } => {
+            let target = std::mem::replace(
+                &mut tree[onto],
+                AbNode::leaf("_", "_", IconName::Folder),
+            );
+            tree[onto] = AbNode::Folder {
+                id: SharedString::from(format!("folder-{from}")),
+                label: SharedString::from("Folder"),
+                open: true,
+                icon: IconName::Folder,
+                kids: vec![target, moving],
+            };
+        }
+    }
+}
+
+fn ab_extract(tree: &mut Vec<AbNode>, id: &str, target: usize, edge: DropEdge) {
+    let Some(node) = ab_take_by_id(tree, id) else {
+        return;
+    };
+    match edge {
+        DropEdge::Inside if target < tree.len() => match &mut tree[target] {
+            AbNode::Folder { kids, open, .. } => {
+                kids.push(node);
+                *open = true;
+            }
+            AbNode::Leaf { .. } => {
+                let target_node =
+                    std::mem::replace(&mut tree[target], AbNode::leaf("_", "_", IconName::Folder));
+                tree[target] = AbNode::Folder {
+                    id: format!("folder-ex-{id}").into(),
+                    label: "Folder".into(),
+                    open: true,
+                    icon: IconName::Folder,
+                    kids: vec![target_node, node],
+                };
+            }
+        },
+        DropEdge::Before => {
+            tree.insert(target.min(tree.len()), node);
+        }
+        DropEdge::After | DropEdge::Inside => {
+            tree.insert((target + 1).min(tree.len()), node);
+        }
+    }
+}
+
+fn ab_wide_default() -> Vec<AbNode> {
+    vec![
+        AbNode::leaf("inbox", "Inbox", IconName::Mail).badge(12),
+        AbNode::leaf("starred", "Starred", IconName::Star),
+        AbNode::leaf("drafts", "Drafts", IconName::Edit),
+        AbNode::folder(
+            "work",
+            "Work",
+            vec![
+                AbNode::leaf("board", "Roadmap", IconName::Board),
+                AbNode::leaf("chat", "Design review", IconName::Chat).badge(3),
+                AbNode::leaf("db", "Data", IconName::Database),
+            ],
+        ),
+        AbNode::Folder {
+            id: "personal".into(),
+            label: "Personal".into(),
+            open: false,
+            icon: IconName::Heart,
+            kids: vec![
+                AbNode::leaf("ideas", "Ideas", IconName::Lightbulb),
+                AbNode::leaf("trips", "Trips", IconName::Pin),
+            ],
+        },
+    ]
+}
+
+fn ab_rename_folder(tree: &mut [AbNode], id: &str) -> bool {
+    for n in tree.iter_mut() {
+        if let AbNode::Folder { id: fid, label, .. } = n
+            && fid.as_ref() == id
+        {
+            let next = match label.as_ref() {
+                "Folder" | "Tools" | "Work" => "Projects",
+                "Projects" => "Personal",
+                "Personal" => "Archive",
+                _ => "Folder",
+            };
+            *label = SharedString::from(next);
+            return true;
+        }
+        if let AbNode::Folder { kids, .. } = n
+            && ab_rename_folder(kids, id)
+        {
+            return true;
+        }
+    }
+    false
+}
+
+fn ab_wire_dnd(bar: ActivityBar, tree: gpui::Entity<Vec<AbNode>>) -> ActivityBar {
+    bar.on_reorder({
+        let tree = tree.clone();
+        move |from, to, _, cx| {
+            tree.update(cx, |t, cx| {
+                if from < t.len() {
+                    let it = t.remove(from);
+                    let to = to.min(t.len());
+                    t.insert(to, it);
+                    cx.notify();
+                }
+            });
+        }
+    })
+    .on_nest({
+        let tree = tree.clone();
+        move |from, onto, _, cx| {
+            tree.update(cx, |t, cx| {
+                ab_nest_safe(t, from, onto);
+                cx.notify();
+            });
+        }
+    })
+    .on_extract({
+        let tree = tree.clone();
+        move |id, target, edge, _, cx| {
+            tree.update(cx, |t, cx| {
+                ab_extract(t, id.as_ref(), target, edge);
+                cx.notify();
+            });
+        }
+    })
+    .on_context({
+        let tree = tree;
+        move |id, _, cx| {
+            tree.update(cx, |t, cx| {
+                if ab_rename_folder(t, id.as_ref()) {
+                    cx.notify();
+                }
+            });
+        }
+    })
+}
+
 fn activity_bar(w: &mut Window, cx: &mut App) -> AnyElement {
     let sel = state("ab-sel", w, cx, || SharedString::from("explorer"));
-    let order = state("ab-order", w, cx, || {
-        vec!["explorer", "search", "git", "debug", "extensions"]
-    });
+    let tree = state("ab-tree", w, cx, ab_default_tree);
+    let wide_tree = state("ab-wide-tree", w, cx, ab_wide_default);
     let wide_sel = state("ab-wide-sel", w, cx, || SharedString::from("inbox"));
     let wide = state("ab-wide", w, cx, || true);
     let rail_sel = state("ab-rail-sel", w, cx, || SharedString::from("home"));
     let top_sel = state("ab-top-sel", w, cx, || SharedString::from("files"));
     let c = cx.theme().colors;
-    let item = |id: &str| match id {
-        "explorer" => ActivityItem::icon("explorer", "Explorer", IconName::Document)
-            .action("workspace::ToggleExplorer"),
-        "search" => ActivityItem::icon("search", "Search", IconName::Search),
-        "git" => ActivityItem::icon("git", "Source Control", IconName::Git).badge(4),
-        "debug" => ActivityItem::icon("debug", "Run and Debug", IconName::Bug),
-        _ => ActivityItem::icon("extensions", "Extensions", IconName::Cube).dot(),
-    };
-    let frame = |title: &str, h: f32, bar: AnyElement| {
-        v_stack(8.)
+    let frame = |title: &str, hint: &str, h: f32, bar: AnyElement| {
+        v_stack(6.)
             .items_start()
             .child(
                 Text::new(title.to_string())
                     .role(TextRole::CaptionMd)
-                    .color(TextColor::Tertiary),
+                    .color(TextColor::Secondary),
             )
+            .when(!hint.is_empty(), |d| {
+                d.child(
+                    Text::new(hint.to_string())
+                        .role(TextRole::CaptionMd)
+                        .color(TextColor::Tertiary),
+                )
+            })
             .child(
                 div()
                     .h(px(h))
@@ -505,41 +799,28 @@ fn activity_bar(w: &mut Window, cx: &mut App) -> AnyElement {
                     .child(bar),
             )
     };
-    let ids: Vec<&'static str> = order.read(cx).clone();
-    let icon_only = ActivityBar::new("ab-icons")
-        .items(ids.iter().map(|i| item(i)))
-        .divider()
-        .item(
-            ActivityItem::icon("issues", "Issues", IconName::ErrorCircle)
-                .badge(128)
-                .badge_variant(BadgeVariant::Danger),
-        )
-        .item(ActivityItem::icon("deploy", "Deploy (offline)", IconName::Cloud).disabled(true))
-        .footer_item(ActivityItem::image(
-            "me",
-            "Pelagornis Official",
-            super::display::portrait(),
-        ))
-        .footer_item(ActivityItem::icon(
-            "settings",
-            "Settings",
-            IconName::Settings,
-        ))
-        .selected(sel.read(cx).clone())
-        .on_select(setter(&sel))
-        .on_reorder({
-            let order = order.clone();
-            move |from, to, _, cx| {
-                order.update(cx, |o, cx| {
-                    if from < o.len() {
-                        let it = o.remove(from);
-                        let to = to.min(o.len());
-                        o.insert(to, it);
-                        cx.notify();
-                    }
-                })
-            }
-        });
+
+    let mut nestable = ActivityBar::new("ab-icons");
+    for n in tree.read(cx).clone() {
+        nestable = nestable.item(n.into_activity());
+    }
+    nestable = ab_wire_dnd(
+        nestable
+            .footer_item(ActivityItem::image(
+                "me",
+                "Pelagornis Official",
+                super::display::portrait(),
+            ))
+            .footer_item(ActivityItem::icon(
+                "settings",
+                "Settings",
+                IconName::Settings,
+            ))
+            .selected(sel.read(cx).clone())
+            .on_select(setter(&sel)),
+        tree.clone(),
+    );
+
     let is_wide = *wide.read(cx);
     let toggle = {
         let wide = wide.clone();
@@ -554,44 +835,28 @@ fn activity_bar(w: &mut Window, cx: &mut App) -> AnyElement {
                 })
             })
     };
-    let expanded = ActivityBar::new("ab-wide")
+    let mut expanded = ActivityBar::new("ab-wide")
         .expanded(is_wide)
         .header(toggle)
-        .section("Mail")
-        .item(ActivityItem::icon("inbox", "Inbox", IconName::Mail).badge(12))
-        .item(ActivityItem::icon("starred", "Starred", IconName::Star))
-        .item(ActivityItem::icon("drafts", "Drafts", IconName::Edit).unread(true))
-        .section("Projects")
-        .item(
-            ActivityItem::folder(
-                "work",
-                "Work",
-                [
-                    ActivityItem::icon("board", "Roadmap", IconName::Board),
-                    ActivityItem::icon("chat", "Design review", IconName::Chat).badge(3),
-                    ActivityItem::icon("db", "Data", IconName::Database),
-                ],
-            )
-            .default_open(true),
-        )
-        .item(
-            ActivityItem::folder(
-                "personal",
-                "Personal",
-                [
-                    ActivityItem::icon("ideas", "Ideas", IconName::Lightbulb).dot(),
-                    ActivityItem::icon("trips", "Trips", IconName::Pin),
-                ],
-            )
-            .folder_icon(IconName::Heart),
-        )
-        .footer_item(ActivityItem::icon(
-            "wide-settings",
-            "Settings",
-            IconName::Settings,
-        ))
-        .selected(wide_sel.read(cx).clone())
-        .on_select(setter(&wide_sel));
+        .section("Mail");
+    for (i, n) in wide_tree.read(cx).clone().into_iter().enumerate() {
+        if i == 3 {
+            expanded = expanded.section("Projects");
+        }
+        expanded = expanded.item(n.into_activity());
+    }
+    expanded = ab_wire_dnd(
+        expanded
+            .footer_item(ActivityItem::icon(
+                "wide-settings",
+                "Settings",
+                IconName::Settings,
+            ))
+            .selected(wide_sel.read(cx).clone())
+            .on_select(setter(&wide_sel)),
+        wide_tree.clone(),
+    );
+
     let captions = ActivityBar::new("ab-rail")
         .labels(ActivityLabels::Below)
         .item(ActivityItem::icon("home", "Home", IconName::Home))
@@ -605,89 +870,80 @@ fn activity_bar(w: &mut Window, cx: &mut App) -> AnyElement {
         .footer_item(ActivityItem::icon("help", "Help", IconName::QuestionCircle))
         .selected(rail_sel.read(cx).clone())
         .on_select(setter(&rail_sel));
-    let top = |id: &'static str, indicator: ActiveIndicator| {
-        ActivityBar::new(id)
-            .side(BarSide::Top)
-            .indicator(indicator)
-            .item(ActivityItem::icon("files", "Files", IconName::Document))
-            .item(ActivityItem::icon(
-                "outline",
-                "Outline",
-                IconName::Navigation,
-            ))
-            .item(ActivityItem::icon("changes", "Changes", IconName::Git).badge(7))
-            .divider()
-            .item(ActivityItem::icon("problems", "Problems", IconName::Warning).dot())
-            .footer_item(ActivityItem::icon("more", "More", IconName::MoreHorizontal))
-            .selected(top_sel.read(cx).clone())
-            .on_select(setter(&top_sel))
-    };
-    // Badge counts 1 / 9 / 42 / 128 in each label mode: corner badges cap at
-    // `9+` (tooltip has the count), expanded rows spell out up to `99+`.
-    let counts = |id: &'static str, labels: ActivityLabels| {
-        ActivityBar::new(id)
-            .labels(labels)
-            .item(ActivityItem::icon("one", "Mentions", IconName::Mail).badge(1))
-            .item(ActivityItem::icon("nine", "Reviews", IconName::Chat).badge(9))
-            .item(ActivityItem::icon("many", "Changes", IconName::Git).badge(42))
-            .item(
-                ActivityItem::icon("lots", "Issues", IconName::ErrorCircle)
-                    .badge(128)
-                    .badge_variant(BadgeVariant::Danger),
-            )
-            .selected("one")
-    };
-    let badge_row = h_stack(16.)
-        .items_start()
-        .child(frame(
-            "Badges, icon only",
-            180.,
-            counts("ab-count-icons", ActivityLabels::Tooltip).into_any_element(),
+
+    let top = ActivityBar::new("ab-top")
+        .side(BarSide::Top)
+        .item(ActivityItem::icon("files", "Files", IconName::Document))
+        .item(ActivityItem::icon(
+            "outline",
+            "Outline",
+            IconName::Navigation,
         ))
-        .child(frame(
-            "Badges, captions",
-            264.,
-            counts("ab-count-rail", ActivityLabels::Below).into_any_element(),
-        ))
-        .child(frame(
-            "Badges, expanded",
-            180.,
-            counts("ab-count-wide", ActivityLabels::Beside).into_any_element(),
-        ));
-    let main_row = h_stack(20.)
-        .items_start()
-        .child(frame(
-            "Icon only (drag to reorder)",
-            440.,
-            icon_only.into_any_element(),
-        ))
-        .child(frame(
-            "Expanded, sections, folders",
-            440.,
-            expanded.into_any_element(),
-        ))
-        .child(frame("Captions", 440., captions.into_any_element()))
+        .item(ActivityItem::icon("changes", "Changes", IconName::Git).badge(7))
+        .divider()
+        .item(ActivityItem::icon("problems", "Problems", IconName::Warning).dot())
+        .footer_item(ActivityItem::icon("more", "More", IconName::MoreHorizontal))
+        .selected(top_sel.read(cx).clone())
+        .on_select(setter(&top_sel));
+
+    let badges = ActivityBar::new("ab-badges")
+        .item(ActivityItem::icon("one", "Mentions", IconName::Mail).badge(1))
+        .item(ActivityItem::icon("nine", "Reviews", IconName::Chat).badge(9))
+        .item(ActivityItem::icon("many", "Changes", IconName::Git).badge(42))
+        .item(
+            ActivityItem::icon("lots", "Issues", IconName::ErrorCircle)
+                .badge(128)
+                .badge_variant(BadgeVariant::Danger),
+        )
+        .selected("one");
+
+    v_stack(20.)
+        .w(px(860.))
         .child(
-            v_stack(24.)
+            // Primary: nestable folders + DnD
+            h_stack(16.).items_start().child(frame(
+                "Nestable",
+                "Drop on item → folder · drag out → extract · click → toggle · right-click folder → rename",
+                420.,
+                nestable.into_any_element(),
+            )),
+        )
+        .child(
+            h_stack(16.)
+                .items_start()
                 .child(frame(
-                    "Horizontal (top), edge indicator",
+                    "Expanded",
+                    "Sections + nestable folders",
+                    420.,
+                    expanded.into_any_element(),
+                ))
+                .child(frame(
+                    "Captions",
+                    "",
+                    420.,
+                    captions.into_any_element(),
+                )),
+        )
+        .child(
+            h_stack(16.)
+                .items_start()
+                .child(frame(
+                    "Horizontal",
+                    "",
                     48.,
                     div()
-                        .w(px(300.))
-                        .child(top("ab-top", ActiveIndicator::Edge))
+                        .w(px(320.))
+                        .child(top)
                         .into_any_element(),
                 ))
                 .child(frame(
-                    "Horizontal, plate indicator",
-                    48.,
-                    div()
-                        .w(px(300.))
-                        .child(top("ab-top-plate", ActiveIndicator::Plate))
-                        .into_any_element(),
-                ))
-                .child(badge_row),
-        );
-    main_row.into_any_element()
+                    "Badges",
+                    "Corner caps at 9+",
+                    220.,
+                    badges.into_any_element(),
+                )),
+        )
+        .into_any_element()
 }
 
 fn shortcut_hint(_w: &mut Window, cx: &mut App) -> AnyElement {
@@ -1413,6 +1669,33 @@ fn atlas_app(embedded: bool, w: &mut Window, cx: &mut App) -> AnyElement {
     demo::install(cx);
     let c = cx.theme().colors;
     let selected = state("show-activity", w, cx, || SharedString::from("notes"));
+    let show_tree = state("show-ab-tree", w, cx, || {
+        vec![
+            AbNode::leaf("notes", "Notes", IconName::Document),
+            AbNode::leaf("search", "Search", IconName::Search),
+            AbNode::Folder {
+                id: "apps".into(),
+                label: "Apps".into(),
+                open: false,
+                icon: IconName::Folder,
+                kids: vec![
+                    AbNode::leaf("mail", "Mail", IconName::Mail),
+                    AbNode::leaf("photo", "Photos", IconName::Grid),
+                    AbNode::leaf("music", "Music", IconName::Play),
+                    AbNode::leaf("code", "Code", IconName::Code),
+                    AbNode::leaf("docs", "Docs", IconName::Document),
+                ],
+            },
+            AbNode::folder(
+                "projects",
+                "Projects",
+                vec![
+                    AbNode::leaf("calendar", "Calendar", IconName::Calendar),
+                    AbNode::leaf("people", "People", IconName::Person).badge(2),
+                ],
+            ),
+        ]
+    });
     let nav = state("show-nav", w, cx, || 1usize);
     let show_nc = state("show-nc", w, cx, || true);
     let nc_open = *show_nc.read(cx);
@@ -1473,39 +1756,57 @@ fn atlas_app(embedded: bool, w: &mut Window, cx: &mut App) -> AnyElement {
                     }
                 }),
         );
-    let activity = ActivityBar::new("show-activity")
-        .items([
-            ActivityItem::icon("notes", "Notes", IconName::Document),
-            ActivityItem::icon("search", "Search", IconName::Search),
-            ActivityItem::folder(
-                "apps",
-                "Apps",
-                [
-                    ActivityItem::icon("mail", "Mail", IconName::Mail),
-                    ActivityItem::icon("photo", "Photos", IconName::Grid),
-                    ActivityItem::icon("music", "Music", IconName::Play),
-                    ActivityItem::icon("code", "Code", IconName::Code),
-                    ActivityItem::icon("docs", "Docs", IconName::Document),
-                ],
-            ),
-            ActivityItem::folder(
-                "projects",
-                "Projects",
-                [
-                    ActivityItem::icon("calendar", "Calendar", IconName::Calendar),
-                    ActivityItem::icon("people", "People", IconName::Person).badge(2),
-                ],
-            )
-            .default_open(true),
-            ActivityItem::image("workspace", "Workspace", super::display::portrait()),
-        ])
+    let mut activity = ActivityBar::new("show-activity");
+    for n in show_tree.read(cx).clone() {
+        activity = activity.item(n.into_activity());
+    }
+    activity = activity
+        .item(ActivityItem::image(
+            "workspace",
+            "Workspace",
+            super::display::portrait(),
+        ))
         .footer_item(ActivityItem::icon(
             "settings",
             "Settings",
             IconName::Settings,
         ))
         .selected(selected.read(cx).clone())
-        .on_select(setter(&selected));
+        .on_select(setter(&selected))
+        .on_reorder({
+            let show_tree = show_tree.clone();
+            move |from, to, _, cx| {
+                show_tree.update(cx, |t, cx| {
+                    // Image ("workspace") sits after the tree — ignore drops past it.
+                    if from < t.len() {
+                        let it = t.remove(from);
+                        let to = to.min(t.len());
+                        t.insert(to, it);
+                        cx.notify();
+                    }
+                });
+            }
+        })
+        .on_nest({
+            let show_tree = show_tree.clone();
+            move |from, onto, _, cx| {
+                show_tree.update(cx, |t, cx| {
+                    if from < t.len() && onto < t.len() {
+                        ab_nest_safe(t, from, onto);
+                        cx.notify();
+                    }
+                });
+            }
+        })
+        .on_extract({
+            let show_tree = show_tree.clone();
+            move |id, target, edge, _, cx| {
+                show_tree.update(cx, |t, cx| {
+                    ab_extract(t, id.as_ref(), target.min(t.len().saturating_sub(1)), edge);
+                    cx.notify();
+                });
+            }
+        });
 
     let sel = *nav.read(cx);
     let nav_row = |ix: usize, icon: IconName, label: &'static str, count: Option<&'static str>| {

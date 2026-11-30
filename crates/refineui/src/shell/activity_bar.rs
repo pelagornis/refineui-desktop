@@ -43,6 +43,12 @@
 //! folder; ⌥ + arrow moves the focused main item when reordering is on.
 //! **Pointer** — click activates; nothing acts on hover alone. Disabled items
 //! are dimmed (`foregroundDisabled`), not clickable and skipped by the keys.
+//!
+//! **Nestable drag** (default): with [`ActivityBar::on_reorder`] the outer
+//! quarters of a tile reorder (`DropEdge::Before` / `After`); the middle band
+//! nests via [`ActivityBar::on_nest`] (`DropEdge::Inside`, brand wash).
+//! Folder children can be dragged out with [`ActivityBar::on_extract`].
+//! [`ActivityBar::on_context`] handles right-click.
 
 use std::collections::HashSet;
 use std::rc::Rc;
@@ -54,7 +60,7 @@ use gpui::{
 };
 use refineui_foundation::{radius, size::icon, spacing, stroke, typography::role};
 
-use crate::interaction::dnd::{DropEdge, drop_edge, insertion_index};
+use crate::interaction::dnd::{DropEdge, drop_edge_band, insertion_index};
 use crate::motion::{Motion, TrackInteraction, animate, child_id, focus_visible, use_interaction};
 use crate::platform::ScrollbarStyle;
 use crate::{
@@ -298,6 +304,13 @@ impl ActivityItem {
         &self.label
     }
 
+    /// Replace the label (folder rename, custom titles, …). Apps own the
+    /// string; rebuild the bar after changing it.
+    pub fn with_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.label = label.into();
+        self
+    }
+
     /// Icon, for icon and folder items.
     pub fn icon_name(&self) -> Option<IconName> {
         match &self.face {
@@ -310,6 +323,14 @@ impl ActivityItem {
     /// Whether this is a folder.
     pub fn is_folder(&self) -> bool {
         matches!(self.face, Face::Folder { .. })
+    }
+
+    /// Folder members (`None` when this is not a folder).
+    pub fn folder_members(&self) -> Option<&[ActivityItem]> {
+        match &self.face {
+            Face::Folder { members, .. } => Some(members.as_slice()),
+            _ => None,
+        }
     }
 
     /// The badge drawn on the item: its own badge, or for a folder the sum
@@ -368,6 +389,11 @@ pub struct ActivityItemState {
 
 type SelectHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
 type ReorderHandler = Rc<dyn Fn(usize, usize, &mut Window, &mut App)>;
+/// Nest / merge: drag main item `from` onto main item `onto` (DropEdge::Inside).
+type NestHandler = Rc<dyn Fn(usize, usize, &mut Window, &mut App)>;
+/// Extract a folder child (`id`) and insert at `target` main index with `edge`.
+type ExtractHandler = Rc<dyn Fn(SharedString, usize, DropEdge, &mut Window, &mut App)>;
+type ContextHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
 type ItemRenderer =
     Rc<dyn Fn(&ActivityItem, ActivityItemState, &mut Window, &mut App) -> AnyElement>;
 
@@ -393,6 +419,9 @@ pub struct ActivityBar {
     selected: Option<SharedString>,
     on_select: Option<SelectHandler>,
     on_reorder: Option<ReorderHandler>,
+    on_nest: Option<NestHandler>,
+    on_extract: Option<ExtractHandler>,
+    on_context: Option<ContextHandler>,
     render_item: Option<ItemRenderer>,
     fill: bool,
     corner_badge_max: u32,
@@ -428,6 +457,9 @@ impl ActivityBar {
             selected: None,
             on_select: None,
             on_reorder: None,
+            on_nest: None,
+            on_extract: None,
+            on_context: None,
             render_item: None,
             fill: true,
             corner_badge_max: ACTIVITY_CORNER_BADGE_MAX,
@@ -545,6 +577,28 @@ impl ActivityBar {
         self
     }
 
+    /// Drag main item `from` onto main item `onto` (middle of the tile →
+    /// [`DropEdge::Inside`]).
+    pub fn on_nest(mut self, f: impl Fn(usize, usize, &mut Window, &mut App) + 'static) -> Self {
+        self.on_nest = Some(Rc::new(f));
+        self
+    }
+
+    /// Drag a folder child out: `id` lands at main `target` with `edge`.
+    pub fn on_extract(
+        mut self,
+        f: impl Fn(SharedString, usize, DropEdge, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_extract = Some(Rc::new(f));
+        self
+    }
+
+    /// Right-click / context on an item.
+    pub fn on_context(mut self, f: impl Fn(&SharedString, &mut Window, &mut App) + 'static) -> Self {
+        self.on_context = Some(Rc::new(f));
+        self
+    }
+
     /// Draw every item face yourself (the bar keeps the plate, hit-testing,
     /// focus, indicator, badge and tooltip).
     pub fn render_item(
@@ -649,7 +703,9 @@ pub fn badge_offset(
 #[derive(Clone)]
 pub struct ActivityDrag {
     bar: ElementId,
-    from: usize,
+    /// Top-level main index; `None` when dragging a folder child.
+    from_main: Option<usize>,
+    id: SharedString,
     label: SharedString,
     icon: Option<IconName>,
 }
@@ -674,6 +730,9 @@ struct Ctx<'a> {
     selected: Option<&'a SharedString>,
     on_select: Option<SelectHandler>,
     on_reorder: Option<ReorderHandler>,
+    on_nest: Option<NestHandler>,
+    on_extract: Option<ExtractHandler>,
+    on_context: Option<ContextHandler>,
     render_item: Option<ItemRenderer>,
     cursor: Option<SharedString>,
     focused: bool,
@@ -681,6 +740,8 @@ struct Ctx<'a> {
     drop: gpui::Entity<Option<(usize, DropEdge)>>,
     folder_open: HashSet<SharedString>,
     on_folder_toggle: Rc<dyn Fn(&SharedString, &mut App)>,
+    /// Force a folder open (e.g. after nest lands on it). Does not flip-flop.
+    on_folder_open: Rc<dyn Fn(&SharedString, &mut App)>,
     corner_max: u32,
 }
 
@@ -1016,30 +1077,51 @@ fn tile(item: ActivityItem, role: Role, t: &Ctx, window: &mut Window, cx: &mut A
                 h(&id, w, cx);
             }
         })
+        .when_some(t.on_context.clone(), |d, ctx_h| {
+            let cid = item.id.clone();
+            d.on_mouse_down(gpui::MouseButton::Right, move |_, w, cx| {
+                cx.stop_propagation();
+                ctx_h(&cid, w, cx);
+            })
+        })
         .child(icon_box)
         .children(label_el)
         .children(row_badge)
         .children(chevron)
         .children(caption);
 
-    // Drag to reorder (main items only).
+    // Drag to reorder / nest (main) or extract (folder children).
     let drop_now = *t.drop.read(cx);
     let drop_line = match (role, drop_now) {
         (Role::Main(m), Some((target, edge))) if target == m => Some(edge),
         _ => None,
     };
-    let tile_el = match (role, t.on_reorder.clone()) {
-        (Role::Main(m), Some(reorder)) => {
-            let payload = ActivityDrag {
-                bar: t.bar.clone(),
-                from: m,
-                label: item.label.clone(),
-                icon: item.icon_name(),
-            };
-            let over = t.drop.clone();
-            let clear = t.drop.clone();
-            let bar_for_move = t.bar.clone();
-            let bar_for_drop = t.bar.clone();
+    let can_drag_main = t.on_reorder.is_some() && matches!(role, Role::Main(_));
+    let can_drag_child = t.on_extract.is_some() && role == Role::Child;
+    let tile_el = if can_drag_main || can_drag_child {
+        let m = match role {
+            Role::Main(m) => Some(m),
+            _ => None,
+        };
+        let payload = ActivityDrag {
+            bar: t.bar.clone(),
+            from_main: m,
+            id: item.id.clone(),
+            label: item.label.clone(),
+            icon: item.icon_name(),
+        };
+        let over = t.drop.clone();
+        let clear = t.drop.clone();
+        let bar_for_move = t.bar.clone();
+        let bar_for_drop = t.bar.clone();
+        let reorder = t.on_reorder.clone();
+        let on_nest = t.on_nest.clone();
+        let on_extract = t.on_extract.clone();
+        let on_folder_open = t.on_folder_open.clone();
+        let nest_target_id = item.id.clone();
+        let allow_inside = on_nest.is_some() || on_extract.is_some();
+        // Only main tiles are drop targets (reorder / nest / extract landing).
+        if let Some(m) = m {
             tile_el
                 .on_drag(payload, |p, _, _, cx| cx.new(|_| p.clone()))
                 .on_drag_move::<ActivityDrag>(move |e, _, cx| {
@@ -1050,17 +1132,19 @@ fn tile(item: ActivityItem, role: Role, t: &Ctx, window: &mut Window, cx: &mut A
                     if !b.contains(&e.event.position) {
                         return;
                     }
+                    // Nestable: wide Inside band (~70%) so "drop on item → folder" is easy.
+                    let band = if allow_inside { 0.15 } else { 0.5 };
                     let edge = if horizontal {
-                        drop_edge(
+                        drop_edge_band(
                             f32::from(e.event.position.x - b.left()),
                             f32::from(b.size.width),
-                            false,
+                            band,
                         )
                     } else {
-                        drop_edge(
+                        drop_edge_band(
                             f32::from(e.event.position.y - b.top()),
                             f32::from(b.size.height),
-                            false,
+                            band,
                         )
                     };
                     over.update(cx, |d, cx| {
@@ -1079,15 +1163,54 @@ fn tile(item: ActivityItem, role: Role, t: &Ctx, window: &mut Window, cx: &mut A
                         *d = None;
                         cx.notify();
                     });
-                    let to = insertion_index(m, edge, usize::MAX);
-                    let to = if to > p.from { to - 1 } else { to };
-                    if to != p.from {
-                        reorder(p.from, to, w, cx);
+                    match (p.from_main, edge) {
+                        (Some(from), DropEdge::Inside) if from != m => {
+                            if let Some(h) = &on_nest {
+                                h(from, m, w, cx);
+                            }
+                            // Nest onto this tile → keep / open the folder so
+                            // members are visible; click still toggles later.
+                            on_folder_open(&nest_target_id, cx);
+                        }
+                        (None, DropEdge::Inside) => {
+                            // Child onto a main item mid → nest into that item/folder.
+                            if let Some(h) = &on_nest {
+                                // Encode extract+nest via extract to Inside on target.
+                                if let Some(ex) = &on_extract {
+                                    ex(p.id.clone(), m, DropEdge::Inside, w, cx);
+                                } else {
+                                    let _ = h;
+                                }
+                            } else if let Some(ex) = &on_extract {
+                                ex(p.id.clone(), m, DropEdge::Inside, w, cx);
+                            }
+                            on_folder_open(&nest_target_id, cx);
+                        }
+                        (None, edge) => {
+                            if let Some(ex) = &on_extract {
+                                ex(p.id.clone(), m, edge, w, cx);
+                            }
+                        }
+                        (Some(from), edge) => {
+                            if let Some(reorder) = &reorder {
+                                let to = insertion_index(m, edge, usize::MAX);
+                                let to = if to > from { to - 1 } else { to };
+                                if to != from {
+                                    reorder(from, to, w, cx);
+                                }
+                            }
+                        }
                     }
                 })
                 .into_any_element()
+        } else {
+            // Folder child: drag source only (drop targets are main tiles).
+            tile_el
+                .on_drag(payload, |p, _, _, cx| cx.new(|_| p.clone()))
+                .into_any_element()
         }
-        _ => tile_el.into_any_element(),
+    } else {
+        tile_el.into_any_element()
     };
 
     // Tooltip in icon-only bars (never while a drag is in flight), and on
@@ -1176,6 +1299,15 @@ fn tile(item: ActivityItem, role: Role, t: &Ctx, window: &mut Window, cx: &mut A
     });
 
     let drop_mark = |edge: DropEdge| {
+        if edge == DropEdge::Inside {
+            return div()
+                .absolute()
+                .inset_0()
+                .rounded(px(radius::LARGE))
+                .bg(c.background_brand_subtle.opacity(0.55))
+                .border(px(stroke::THICK))
+                .border_color(c.border_focus);
+        }
         let line = if horizontal {
             DropIndicator::between_tabs()
         } else {
@@ -1204,15 +1336,29 @@ fn tile(item: ActivityItem, role: Role, t: &Ctx, window: &mut Window, cx: &mut A
                 .when(role == Role::Child, |d| d.w_full())
         })
         .when(horizontal, |d| d.h_full().items_center())
-        .children(drop_line.filter(|e| *e == DropEdge::Before).map(drop_mark))
+        .children(
+            drop_line
+                .filter(|e| *e == DropEdge::Before)
+                .map(drop_mark),
+        )
         .children(indicator)
         .children(unread)
         .child(
             div()
+                .relative()
                 .when(!horizontal && beside, |d| d.w_full())
-                .child(tile_el),
+                .child(tile_el)
+                .children(
+                    drop_line
+                        .filter(|e| *e == DropEdge::Inside)
+                        .map(drop_mark),
+                ),
         )
-        .children(drop_line.filter(|e| *e != DropEdge::Before).map(drop_mark))
+        .children(
+            drop_line
+                .filter(|e| matches!(*e, DropEdge::After))
+                .map(drop_mark),
+        )
         .into_any_element()
 }
 
@@ -1405,8 +1551,37 @@ impl RenderOnce for ActivityBar {
                 _ => None,
             })
             .collect();
-        let folders =
-            window.use_keyed_state(child_id(&self.id, "folders"), cx, move |_, _| defaults);
+        let folders = window.use_keyed_state(
+            child_id(&self.id, "folders"),
+            cx,
+            |_, _| HashSet::<SharedString>::new(),
+        );
+        // Ids already offered `default_open` — so a later click-to-close sticks.
+        // New folder ids (nest create) are not here yet and get opened once.
+        let seeded = window.use_keyed_state(
+            child_id(&self.id, "folder-seeded"),
+            cx,
+            |_, _| HashSet::<SharedString>::new(),
+        );
+        {
+            let fresh: Vec<SharedString> = defaults
+                .into_iter()
+                .filter(|id| !seeded.read(cx).contains(id))
+                .collect();
+            if !fresh.is_empty() {
+                seeded.update(cx, |set, _| {
+                    for id in &fresh {
+                        set.insert(id.clone());
+                    }
+                });
+                folders.update(cx, |set, cx| {
+                    for id in fresh {
+                        set.insert(id);
+                    }
+                    cx.notify();
+                });
+            }
+        }
         let folder_entity = folders.clone();
         let on_folder_toggle: Rc<dyn Fn(&SharedString, &mut App)> = Rc::new(move |id, cx| {
             folder_entity.update(cx, |set, cx| {
@@ -1414,6 +1589,14 @@ impl RenderOnce for ActivityBar {
                     set.insert(id.clone());
                 }
                 cx.notify();
+            });
+        });
+        let folder_open_entity = folders.clone();
+        let on_folder_open: Rc<dyn Fn(&SharedString, &mut App)> = Rc::new(move |id, cx| {
+            folder_open_entity.update(cx, |set, cx| {
+                if set.insert(id.clone()) {
+                    cx.notify();
+                }
             });
         });
         let folder_open = folders.read(cx).clone();
@@ -1434,6 +1617,9 @@ impl RenderOnce for ActivityBar {
             selected: self.selected.as_ref(),
             on_select: self.on_select.clone(),
             on_reorder: self.on_reorder.clone(),
+            on_nest: self.on_nest.clone(),
+            on_extract: self.on_extract.clone(),
+            on_context: self.on_context.clone(),
             render_item: self.render_item.clone(),
             cursor,
             focused,
@@ -1441,6 +1627,7 @@ impl RenderOnce for ActivityBar {
             drop: drop.clone(),
             folder_open,
             on_folder_toggle,
+            on_folder_open,
             corner_max: self.corner_badge_max,
         };
         let mut main_ix = 0usize;
@@ -1471,7 +1658,26 @@ impl RenderOnce for ActivityBar {
         let order_kb = order.clone();
         let selected_id = self.selected.clone();
         let gap = spacing::XXX_SMALL;
+        // Drop a folder child on empty bar chrome → extract after the last main item.
+        let has_extract = self.on_extract.is_some();
+        let end_drop: Option<Rc<dyn Fn(&ActivityDrag, &mut Window, &mut App)>> =
+            self.on_extract.clone().map(|extract_end| {
+                let bar_for_end = self.id.clone();
+                let drop_clear = drop.clone();
+                let last_main = main_ix.saturating_sub(1);
+                Rc::new(move |p: &ActivityDrag, w: &mut Window, cx: &mut App| {
+                    if p.bar != bar_for_end || p.from_main.is_some() {
+                        return;
+                    }
+                    drop_clear.update(cx, |d, cx| {
+                        *d = None;
+                        cx.notify();
+                    });
+                    extract_end(p.id.clone(), last_main, DropEdge::After, w, cx);
+                }) as Rc<dyn Fn(&ActivityDrag, &mut Window, &mut App)>
+            });
         let items = if horizontal {
+            let end = end_drop.clone();
             div()
                 .id(child_id(&self.id, "scroll"))
                 .flex_1()
@@ -1483,11 +1689,26 @@ impl RenderOnce for ActivityBar {
                 .gap(px(gap))
                 .px(px(spacing::X_SMALL))
                 .children(list)
+                .when(has_extract, |d| {
+                    d.on_drop(move |p: &ActivityDrag, w, cx| {
+                        if let Some(f) = &end {
+                            f(p, w, cx);
+                        }
+                    })
+                })
                 .into_any_element()
         } else {
+            let end = end_drop.clone();
             div()
                 .flex_1()
                 .min_h_0()
+                .when(has_extract, |d| {
+                    d.on_drop(move |p: &ActivityDrag, w, cx| {
+                        if let Some(f) = &end {
+                            f(p, w, cx);
+                        }
+                    })
+                })
                 .child(
                     ScrollArea::new(child_id(&self.id, "scroll"))
                         .edge_blur(false)

@@ -87,6 +87,9 @@ pub use theme_colors::ThemeColors;
 pub mod prelude {
     pub use crate::components::*;
     pub use crate::foundation::{CursorRole, LayerOrder};
+    pub use crate::interaction::dnd::{
+        DockZone, DropEdge, dock_zone, drop_edge, drop_edge_band,
+    };
     pub use crate::interaction::keymap::KeybindingManager;
     pub use crate::interaction::selection::{SelectGesture, SelectionMode, SelectionModel};
     pub use crate::motion::{Motion, TrackInteraction};
