@@ -95,10 +95,11 @@ pub mod prelude {
     pub use crate::motion::{Motion, TrackInteraction};
     pub use crate::platform::{Os, PlatformAdapter, ScrollbarStyle};
     pub use crate::shell::{
-        ActiveIndicator, ActivityBar, ActivityItem, ActivityLabels, AppMenu, ApplicationShell,
-        BarSide, ItemBadge, MenuBar, RailEdge, ShellDock, ShellSpec, StatusBar, StatusItem,
-        StatusTone, Titlebar, ToolbarPlacement, WindowControls, WindowFrame, WindowPreset,
-        WindowSpec, WindowState,
+        ActiveIndicator, ActivityBar, ActivityDrag, ActivityHostDrag, ActivityItem, ActivityLabels,
+        AppMenu,
+        ApplicationShell, BarSide, ItemBadge, MenuBar, RailEdge, ShellDock, ShellSpec, StatusBar,
+        StatusItem, StatusTone, Titlebar, ToolbarPlacement, WindowControls, WindowFrame,
+        WindowPreset, WindowSpec, WindowState,
     };
     pub use crate::shell::{
         FloatingPanelEvent, FloatingPanelFrame, FloatingPanelOptions, open_floating_panel,
@@ -126,6 +127,15 @@ pub fn init(cx: &mut gpui::App) {
     #[cfg(feature = "bundled-fonts")]
     assets::register_fonts(cx);
     Theme::init(cx);
+    rebind_keys(cx);
+}
+
+/// Re-apply RefineUI key bindings after a host calls [`gpui::App::clear_key_bindings`].
+///
+/// Host apps that rebuild their own shortcut map must call this (or [`init`])
+/// afterwards so `RefineUITextInput`, Tab focus traversal, and shell chords
+/// keep working.
+pub fn rebind_keys(cx: &mut gpui::App) {
     root::bind_keys(cx);
     components::init(cx);
 }

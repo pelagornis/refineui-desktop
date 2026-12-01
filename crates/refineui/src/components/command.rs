@@ -406,6 +406,22 @@ impl Command {
         cx.notify();
     }
 
+    /// Focus the search field (e.g. when opening a floating command window).
+    pub fn focus_search(&self, window: &mut Window, cx: &App) {
+        let h = gpui::Focusable::focus_handle(self.search.read(cx), cx);
+        window.focus(&h);
+    }
+
+    /// Currently highlighted item value, if any.
+    pub fn selected_value(&self) -> Option<SharedString> {
+        self.selected.clone()
+    }
+
+    /// Current search query text.
+    pub fn query_text(&self) -> SharedString {
+        self.query.clone()
+    }
+
     /// Size of the search field, rows, icons and list radius (web `size`;
     /// default `md`, or `lg` inside a [`CommandDialog`]).
     pub fn size(mut self, size: ControlSize) -> Self {
@@ -534,7 +550,8 @@ impl Command {
         }
     }
 
-    fn step(&mut self, delta: isize) {
+    /// Move the highlight by `delta` rows (↑ / ↓ / tests).
+    pub fn step(&mut self, delta: isize) {
         let values = self.enabled_values();
         if values.is_empty() {
             return;

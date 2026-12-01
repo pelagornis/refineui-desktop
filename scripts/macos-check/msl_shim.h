@@ -49,7 +49,7 @@ inline float saturate(float x){return clamp(x,0.f,1.f);}
 inline float3 saturate(float3 x){return float3(saturate(x.x),saturate(x.y),saturate(x.z));}
 inline float3 mix(float3 a, float3 b, float t){return a+(b-a)*t;}
 inline float smoothstep(float a, float b, float x){float t=saturate((x-a)/(b-a)); return t*t*(3-2*t);}
-inline float exp(float x){return std::exp(x);}
+using std::exp;
 inline float3 sqrt(float3 a){return float3(std::sqrt(a.x),std::sqrt(a.y),std::sqrt(a.z));}
 template<typename T> struct texture2d {};
 struct Corners_ScaledPixels {};

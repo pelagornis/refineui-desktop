@@ -4,7 +4,9 @@
 //! beak with a quadratic-rounded tip), filled with the frosted material and
 //! stroked with a single hairline, so the beak is seamless with the panel.
 
-use gpui::{Bounds, Hsla, IntoElement, PathBuilder, Pixels, Point, Styled, canvas, point, px};
+use gpui::{
+    Bounds, Hsla, IntoElement, PathBuilder, Pixels, Point, Styled, canvas, point, px,
+};
 
 /// Which panel edge carries the beak (opposite of the placement side).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -243,39 +245,6 @@ pub fn paint_floating_surface(
     paint_outline(bounds, radius, beak, fill, border, true, window)
 }
 
-/// Beak region plus a short overlap into the panel, so a rectangular
-/// material plate's edge is hidden under the beak fill.
-fn beak_fill_mask(
-    origin: gpui::Point<Pixels>,
-    w: f32,
-    h: f32,
-    beak: &Beak,
-    overlap: f32,
-) -> Option<Bounds<Pixels>> {
-    if beak.width <= 0. || beak.height <= 0. {
-        return None;
-    }
-    let reach = px(beak.height + overlap);
-    Some(match beak.side {
-        BeakSide::Top => Bounds::new(
-            point(origin.x, origin.y - px(beak.height)),
-            gpui::size(px(w), reach),
-        ),
-        BeakSide::Bottom => Bounds::new(
-            point(origin.x, origin.y + px(h) - px(overlap)),
-            gpui::size(px(w), reach),
-        ),
-        BeakSide::Left => Bounds::new(
-            point(origin.x - px(beak.height), origin.y),
-            gpui::size(reach, px(h)),
-        ),
-        BeakSide::Right => Bounds::new(
-            point(origin.x + px(w) - px(overlap), origin.y),
-            gpui::size(reach, px(h)),
-        ),
-    })
-}
-
 fn panel_in_shape(bounds: Bounds<Pixels>, beak: Option<&Beak>) -> (gpui::Point<Pixels>, f32, f32) {
     let (top, right, bottom, left) = beak_insets(beak);
     let origin = point(bounds.origin.x + px(left), bounds.origin.y + px(top));
@@ -313,17 +282,12 @@ fn paint_outline(
         None => (none, 0.),
     };
     // One closed path for the panel and the beak. The hairline runs around
-    // the arrow so there is no join line. When a material plate is under the
-    // panel, only the beak (plus a short overlap) is filled.
-    let mut f = PathBuilder::fill();
-    build_outline(&mut f, origin, w, h, radius, &beak, center, 0.);
-    if let Ok(path) = f.build() {
-        if fill_panel {
+    // the arrow so there is no join line.
+    if fill_panel {
+        let mut f = PathBuilder::fill();
+        build_outline(&mut f, origin, w, h, radius, &beak, center, 0.);
+        if let Ok(path) = f.build() {
             window.paint_path(path, fill);
-        } else if let Some(mask) = beak_fill_mask(origin, w, h, &beak, 2.) {
-            window.with_content_mask(Some(gpui::ContentMask { bounds: mask }), |window| {
-                window.paint_path(path, fill)
-            });
         }
     }
     let mut s = PathBuilder::stroke(px(stroke));
@@ -370,36 +334,12 @@ pub fn floating_gap(beak_height: f32) -> Pixels {
     px(beak_height + refineui_foundation::spacing::XX_SMALL)
 }
 
-fn floating_outline_over_material(
-    radius: f32,
-    beak: Option<Beak>,
-    beak_fill: Hsla,
-    border: Hsla,
-) -> impl IntoElement + Styled {
-    position_shape_canvas(
-        canvas(
-            |_, _, _| {},
-            move |bounds, _, window, _| {
-                paint_outline(
-                    bounds,
-                    radius,
-                    beak.as_ref(),
-                    beak_fill,
-                    border,
-                    false,
-                    window,
-                )
-            },
-        ),
-        beak.as_ref(),
-    )
-}
-
-/// Material-aware floating chrome. The panel may sit on a material plate
-/// (live blur). The beak is filled with `fill` and the hairline strokes the
-/// **combined** path (panel + beak), so there is no rectangular border
-/// through the arrow. GPUI can only clip backdrop blur to a rectangle, so
-/// the beak itself is a tinted fill rather than live blur.
+/// Material-aware floating chrome — web `FloatingSurface`:
+///
+/// * Materials on + beak: one live-blur plate (rounded rect ∪ triangle) +
+///   hairline stroke around the combined path. Shadows travel with the blur.
+/// * Materials on, no beak: rectangular material plate + stroke.
+/// * No materials: opaque fused path fill + stroke.
 pub(crate) fn floating_chrome(
     kind: crate::SurfaceKind,
     radius: f32,
@@ -409,22 +349,163 @@ pub(crate) fn floating_chrome(
     shadows: Vec<gpui::BoxShadow>,
     cx: &gpui::App,
 ) -> (Vec<gpui::AnyElement>, Vec<gpui::BoxShadow>) {
-    let beaked = beak.as_ref().is_some_and(|b| b.width > 0. && b.height > 0.);
-    let b = crate::material::backing(kind, px(radius), 0., fill, None, shadows, cx);
-    let mut layers = Vec::with_capacity(2);
-    if let Some(layer) = b.layer {
-        // Panel-only material (no rect border). The outline canvas extends
-        // to include the beak and strokes the combined path.
-        layers.push(layer);
-        if beaked {
-            layers.push(
-                floating_outline_over_material(radius, beak, fill, border).into_any_element(),
+    let beaked = beak.filter(|b| b.width > 0. && b.height > 0.);
+
+    #[cfg(feature = "material")]
+    if crate::materials_active(cx) {
+        if let Some(beak) = beaked {
+            let layer = beaked_material_layer(kind, radius, beak, fill, shadows, cx);
+            return (
+                vec![
+                    layer,
+                    floating_outline_stroke(radius, Some(beak), border).into_any_element(),
+                ],
+                Vec::new(),
             );
-        } else {
-            layers.push(floating_surface(radius, beak, fill, border).into_any_element());
         }
-    } else {
-        layers.push(floating_surface(radius, beak, fill, border).into_any_element());
+        let b = crate::material::backing(kind, px(radius), 0., fill, None, shadows, cx);
+        let mut layers = Vec::with_capacity(2);
+        if let Some(layer) = b.layer {
+            layers.push(layer);
+            layers.push(floating_outline_stroke(radius, None, border).into_any_element());
+        } else {
+            layers.push(floating_surface(radius, None, fill, border).into_any_element());
+        }
+        return (layers, b.shadows);
     }
-    (layers, b.shadows)
+
+    let b = crate::material::backing(kind, px(radius), 0., fill, None, shadows, cx);
+    (
+        vec![floating_surface(radius, beaked, fill, border).into_any_element()],
+        b.shadows,
+    )
+}
+
+/// Hairline only around the combined panel∪beak path. Fill comes from the
+/// fused blur plate (web `FloatingSurface` stroke SVG).
+#[cfg(feature = "material")]
+fn floating_outline_stroke(
+    radius: f32,
+    beak: Option<Beak>,
+    border: Hsla,
+) -> impl IntoElement + Styled {
+    position_shape_canvas(
+        canvas(
+            |_, _, _| {},
+            move |bounds, _, window, _| {
+                paint_outline_stroke(bounds, radius, beak.as_ref(), border, window);
+            },
+        ),
+        beak.as_ref(),
+    )
+}
+
+#[cfg(feature = "material")]
+fn paint_outline_stroke(
+    bounds: Bounds<Pixels>,
+    radius: f32,
+    beak: Option<&Beak>,
+    border: Hsla,
+    window: &mut gpui::Window,
+) {
+    let (origin, w, h) = panel_in_shape(bounds, beak);
+    let stroke = refineui_foundation::stroke::HAIRLINE;
+    let none = Beak {
+        side: BeakSide::Top,
+        align: BeakAlign::Center,
+        width: 0.,
+        height: 1.,
+        tip_radius: 0.,
+        inset_start: 0.,
+        inset_end: 0.,
+        center: None,
+    };
+    let (beak, center) = match beak {
+        Some(b) => {
+            let edge = if b.side.vertical() { w } else { h };
+            (*b, resolve_beak_center(edge, b, radius))
+        }
+        None => (none, 0.),
+    };
+    let mut s = PathBuilder::stroke(px(stroke));
+    build_outline(&mut s, origin, w, h, radius, &beak, center, stroke / 2.);
+    if let Ok(path) = s.build() {
+        window.paint_path(path, border);
+    }
+}
+
+#[cfg(feature = "material")]
+fn blur_beak_side(side: BeakSide) -> gpui::BackdropBlurBeakSide {
+    match side {
+        BeakSide::Top => gpui::BackdropBlurBeakSide::Top,
+        BeakSide::Right => gpui::BackdropBlurBeakSide::Right,
+        BeakSide::Bottom => gpui::BackdropBlurBeakSide::Bottom,
+        BeakSide::Left => gpui::BackdropBlurBeakSide::Left,
+    }
+}
+
+/// Live-blur plate whose coverage is the rounded panel **union** the beak —
+/// web `FloatingSurface`: one `backdrop-filter` clipped by an SVG mask of the
+/// combined outline, so the arrow frosts the same backdrop as the body.
+#[cfg(feature = "material")]
+fn beaked_material_layer(
+    kind: crate::SurfaceKind,
+    radius: f32,
+    beak: Beak,
+    fill: Hsla,
+    shadows: Vec<gpui::BoxShadow>,
+    cx: &gpui::App,
+) -> gpui::AnyElement {
+    use gpui::{BackdropBlurBeak, BackdropBlurStyle, IntoElement, size};
+    // Match web FloatingSurface: frosted fill + blur, no extra rim lighting
+    // on the beak (rrect normals would light the arrow wrong).
+    let material = crate::material::material(kind, cx)
+        .radius(px(radius))
+        .border(None)
+        .border_width(px(0.))
+        .lighting(refineui_material::Lighting::NONE)
+        .shadows(shadows)
+        .fallback(fill);
+    let style_base = material.backdrop_style();
+    let blur_on = material.blur > px(0.);
+    position_shape_canvas(
+        canvas(
+            |_, _, _| {},
+            move |bounds, _, window, _| {
+                let (origin, w, h) = panel_in_shape(bounds, Some(&beak));
+                if w <= 0. || h <= 0. {
+                    return;
+                }
+                if blur_on {
+                    let edge = if beak.side.vertical() { w } else { h };
+                    let center = resolve_beak_center(edge, &beak, radius);
+                    let mut style: BackdropBlurStyle = style_base;
+                    style.beak = Some(BackdropBlurBeak {
+                        side: blur_beak_side(beak.side),
+                        width: px(beak.width),
+                        height: px(beak.height),
+                        center: px(center),
+                    });
+                    // paint_backdrop_blur expands its own content_mask for the
+                    // beak; with_content_mask only intersects and cannot grow.
+                    window.paint_backdrop_blur(
+                        Bounds::new(origin, size(px(w), px(h))),
+                        style,
+                    );
+                } else {
+                    // DirectX / reduced transparency: opaque fused outline.
+                    paint_floating_surface(
+                        bounds,
+                        radius,
+                        Some(&beak),
+                        fill,
+                        gpui::transparent_black(),
+                        window,
+                    );
+                }
+            },
+        ),
+        Some(&beak),
+    )
+    .into_any_element()
 }

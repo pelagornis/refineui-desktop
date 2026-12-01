@@ -569,6 +569,9 @@ impl RenderOnce for Titlebar {
                     .children(self.leading.into_iter().map(no_drag)),
             )
             .map(|d| match self.content {
+                // Occlude like `no_drag`: unified toolbar / omnibox sits in the
+                // titlebar drag region and must claim hit-testing or clicks
+                // start a window move instead of focusing inputs / buttons.
                 Some(content) => d.child(
                     div()
                         .flex()
@@ -577,6 +580,7 @@ impl RenderOnce for Titlebar {
                         .h_full()
                         .items_center()
                         .px(px(spacing::X_SMALL))
+                        .occlude()
                         .child(content),
                 ),
                 None => d.child(div().flex_1()),

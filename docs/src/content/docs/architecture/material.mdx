@@ -136,7 +136,7 @@ Without the feature every component renders its opaque web-parity fill.
 | Separator | alias of `Divider`; translucent rule on surfaces | `Separator`, `Divider::on_surface` |
 | Button | glass plate + hover / press veil | `Button::glass(bool)` (opt-in) |
 | Input | material field plate, animated border above the blur | `TextInput::glass(bool)`, `set_glass` (opt-in) |
-| Popover, Tooltip | panel = Popover / Tooltip material; outline strokes the panel and fills only the beak | automatic |
+| Popover, Tooltip | fused plate (rounded rect ∪ beak) = Popover / Tooltip material; outline strokes the combined path | automatic |
 | Menu (Dropdown, ContextMenu, submenus, Menu Bar) | Menu material | automatic |
 | Dialog / Drawer | scrim = Scrim material (the web 2px blur); panel = Sheet material on request | automatic scrim, `Dialog::material(bool)` |
 | Toast | Toast material | `Toast::material(bool)`, `Toaster::material(bool)` (opt-in) |

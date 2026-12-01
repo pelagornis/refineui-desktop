@@ -393,6 +393,8 @@ type ReorderHandler = Rc<dyn Fn(usize, usize, &mut Window, &mut App)>;
 type NestHandler = Rc<dyn Fn(usize, usize, &mut Window, &mut App)>;
 /// Extract a folder child (`id`) and insert at `target` main index with `edge`.
 type ExtractHandler = Rc<dyn Fn(SharedString, usize, DropEdge, &mut Window, &mut App)>;
+/// Host-app drag (tabs, files, …) landing on a main tile / footer with [`DropEdge`].
+type HostDropHandler = Rc<dyn Fn(&ActivityHostDrag, usize, DropEdge, &mut Window, &mut App)>;
 type ContextHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
 type ItemRenderer =
     Rc<dyn Fn(&ActivityItem, ActivityItemState, &mut Window, &mut App) -> AnyElement>;
@@ -421,6 +423,7 @@ pub struct ActivityBar {
     on_reorder: Option<ReorderHandler>,
     on_nest: Option<NestHandler>,
     on_extract: Option<ExtractHandler>,
+    on_host_drop: Option<HostDropHandler>,
     on_context: Option<ContextHandler>,
     render_item: Option<ItemRenderer>,
     fill: bool,
@@ -459,6 +462,7 @@ impl ActivityBar {
             on_reorder: None,
             on_nest: None,
             on_extract: None,
+            on_host_drop: None,
             on_context: None,
             render_item: None,
             fill: true,
@@ -593,6 +597,18 @@ impl ActivityBar {
         self
     }
 
+    /// Accept [`ActivityHostDrag`] from outside the bar (e.g. sidebar tabs)
+    /// with the same Before / After / Inside edge marks as internal reorder.
+    /// `f(drag, target_main_index, edge, …)` — footer drops use `After` on the
+    /// last main index (append).
+    pub fn on_host_drop(
+        mut self,
+        f: impl Fn(&ActivityHostDrag, usize, DropEdge, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_host_drop = Some(Rc::new(f));
+        self
+    }
+
     /// Right-click / context on an item.
     pub fn on_context(mut self, f: impl Fn(&SharedString, &mut Window, &mut App) + 'static) -> Self {
         self.on_context = Some(Rc::new(f));
@@ -710,6 +726,23 @@ pub struct ActivityDrag {
     icon: Option<IconName>,
 }
 
+impl ActivityDrag {
+    /// Item id being dragged.
+    pub fn id(&self) -> &SharedString {
+        &self.id
+    }
+
+    /// `true` when the drag started on a top-level main item (not a folder child).
+    pub fn is_main(&self) -> bool {
+        self.from_main.is_some()
+    }
+
+    /// Display label (for removal toasts / previews).
+    pub fn label(&self) -> &SharedString {
+        &self.label
+    }
+}
+
 impl Render for ActivityDrag {
     fn render(&mut self, _: &mut Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
         let mut p = DragPreview::new(self.label.clone());
@@ -717,6 +750,33 @@ impl Render for ActivityDrag {
             p = p.icon(i);
         }
         p.element(cx)
+    }
+}
+
+/// Drag payload from outside the activity bar (browser tabs, files, …).
+/// Pair with [`ActivityBar::on_host_drop`] so drops use the same DropEdge UI
+/// as internal reorder — no full-bar scrim required.
+#[derive(Clone)]
+pub struct ActivityHostDrag {
+    /// Opaque host id (e.g. `tab:3`).
+    pub id: SharedString,
+    /// Preview label.
+    pub label: SharedString,
+}
+
+impl ActivityHostDrag {
+    /// Host drag with `id` and preview `label`.
+    pub fn new(id: impl Into<SharedString>, label: impl Into<SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
+        }
+    }
+}
+
+impl Render for ActivityHostDrag {
+    fn render(&mut self, _: &mut Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+        DragPreview::new(self.label.clone()).element(cx)
     }
 }
 
@@ -732,6 +792,7 @@ struct Ctx<'a> {
     on_reorder: Option<ReorderHandler>,
     on_nest: Option<NestHandler>,
     on_extract: Option<ExtractHandler>,
+    on_host_drop: Option<HostDropHandler>,
     on_context: Option<ContextHandler>,
     render_item: Option<ItemRenderer>,
     cursor: Option<SharedString>,
@@ -743,6 +804,8 @@ struct Ctx<'a> {
     /// Force a folder open (e.g. after nest lands on it). Does not flip-flop.
     on_folder_open: Rc<dyn Fn(&SharedString, &mut App)>,
     corner_max: u32,
+    /// Main item count (for footer host-drop → append).
+    main_count: usize,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -1098,6 +1161,7 @@ fn tile(item: ActivityItem, role: Role, t: &Ctx, window: &mut Window, cx: &mut A
     };
     let can_drag_main = t.on_reorder.is_some() && matches!(role, Role::Main(_));
     let can_drag_child = t.on_extract.is_some() && role == Role::Child;
+    let host_drop = t.on_host_drop.clone();
     let tile_el = if can_drag_main || can_drag_child {
         let m = match role {
             Role::Main(m) => Some(m),
@@ -1202,15 +1266,69 @@ fn tile(item: ActivityItem, role: Role, t: &Ctx, window: &mut Window, cx: &mut A
                         }
                     }
                 })
-                .into_any_element()
         } else {
             // Folder child: drag source only (drop targets are main tiles).
-            tile_el
-                .on_drag(payload, |p, _, _, cx| cx.new(|_| p.clone()))
-                .into_any_element()
+            tile_el.on_drag(payload, |p, _, _, cx| cx.new(|_| p.clone()))
         }
     } else {
-        tile_el.into_any_element()
+        tile_el
+    };
+
+    // Host-app drops (sidebar tabs, …): same DropEdge marks, no full-bar scrim.
+    let tile_el = match (role, host_drop) {
+        (Role::Main(m), Some(host)) => {
+            let over = t.drop.clone();
+            let clear = t.drop.clone();
+            tile_el
+                .on_drag_move::<ActivityHostDrag>(move |e, _, cx| {
+                    let b = e.bounds;
+                    if !b.contains(&e.event.position) {
+                        return;
+                    }
+                    let edge = if horizontal {
+                        drop_edge_band(
+                            f32::from(e.event.position.x - b.left()),
+                            f32::from(b.size.width),
+                            0.5,
+                        )
+                    } else {
+                        drop_edge_band(
+                            f32::from(e.event.position.y - b.top()),
+                            f32::from(b.size.height),
+                            0.5,
+                        )
+                    };
+                    over.update(cx, |d, cx| {
+                        if *d != Some((m, edge)) {
+                            *d = Some((m, edge));
+                            cx.notify();
+                        }
+                    });
+                })
+                .on_drop(move |p: &ActivityHostDrag, w, cx| {
+                    let edge = clear.read(cx).map(|(_, e)| e).unwrap_or(DropEdge::Before);
+                    clear.update(cx, |d, cx| {
+                        *d = None;
+                        cx.notify();
+                    });
+                    host(p, m, edge, w, cx);
+                })
+                .into_any_element()
+        }
+        (Role::Footer, Some(host)) => {
+            let clear = t.drop.clone();
+            let last = t.main_count.saturating_sub(1);
+            tile_el
+                .on_drop(move |p: &ActivityHostDrag, w, cx| {
+                    clear.update(cx, |d, cx| {
+                        *d = None;
+                        cx.notify();
+                    });
+                    host(p, last, DropEdge::After, w, cx);
+                })
+                .into_any_element()
+        }
+        _ => tile_el.into_any_element(),
     };
 
     // Tooltip in icon-only bars (never while a drag is in flight), and on
@@ -1607,6 +1725,11 @@ impl RenderOnce for ActivityBar {
             .or_else(|| self.selected.clone());
 
         let bar_bg = c.background_primary;
+        let main_count = self
+            .entries
+            .iter()
+            .filter(|e| matches!(e, Entry::Item(_)))
+            .count();
         let t = Ctx {
             bar: &self.id,
             side,
@@ -1619,6 +1742,7 @@ impl RenderOnce for ActivityBar {
             on_reorder: self.on_reorder.clone(),
             on_nest: self.on_nest.clone(),
             on_extract: self.on_extract.clone(),
+            on_host_drop: self.on_host_drop.clone(),
             on_context: self.on_context.clone(),
             render_item: self.render_item.clone(),
             cursor,
@@ -1629,6 +1753,7 @@ impl RenderOnce for ActivityBar {
             on_folder_toggle,
             on_folder_open,
             corner_max: self.corner_badge_max,
+            main_count,
         };
         let mut main_ix = 0usize;
         let mut list: Vec<AnyElement> = Vec::new();
@@ -1676,8 +1801,21 @@ impl RenderOnce for ActivityBar {
                     extract_end(p.id.clone(), last_main, DropEdge::After, w, cx);
                 }) as Rc<dyn Fn(&ActivityDrag, &mut Window, &mut App)>
             });
+        let host_end = self.on_host_drop.clone().map(|host| {
+            let drop_clear = drop.clone();
+            let last_main = main_ix.saturating_sub(1);
+            Rc::new(move |p: &ActivityHostDrag, w: &mut Window, cx: &mut App| {
+                drop_clear.update(cx, |d, cx| {
+                    *d = None;
+                    cx.notify();
+                });
+                host(p, last_main, DropEdge::After, w, cx);
+            }) as Rc<dyn Fn(&ActivityHostDrag, &mut Window, &mut App)>
+        });
+        let has_host = host_end.is_some();
         let items = if horizontal {
             let end = end_drop.clone();
+            let hend = host_end.clone();
             div()
                 .id(child_id(&self.id, "scroll"))
                 .flex_1()
@@ -1696,15 +1834,30 @@ impl RenderOnce for ActivityBar {
                         }
                     })
                 })
+                .when(has_host, |d| {
+                    d.on_drop(move |p: &ActivityHostDrag, w, cx| {
+                        if let Some(f) = &hend {
+                            f(p, w, cx);
+                        }
+                    })
+                })
                 .into_any_element()
         } else {
             let end = end_drop.clone();
+            let hend = host_end.clone();
             div()
                 .flex_1()
                 .min_h_0()
                 .when(has_extract, |d| {
                     d.on_drop(move |p: &ActivityDrag, w, cx| {
                         if let Some(f) = &end {
+                            f(p, w, cx);
+                        }
+                    })
+                })
+                .when(has_host, |d| {
+                    d.on_drop(move |p: &ActivityHostDrag, w, cx| {
+                        if let Some(f) = &hend {
                             f(p, w, cx);
                         }
                     })

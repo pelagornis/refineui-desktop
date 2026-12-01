@@ -3,8 +3,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ElementId, IntoElement, MouseButton, ParentElement, RenderOnce, SharedString,
-    Styled, Window, anchored, div, prelude::*, px,
+    AnyElement, App, ElementId, Entity, IntoElement, MouseButton, ParentElement, RenderOnce,
+    SharedString, Styled, Window, anchored, div, point, prelude::*, px,
 };
 
 use refineui_foundation::{radius, spacing, stroke, typography::role};
@@ -44,6 +44,10 @@ pub struct Popover {
     /// Gap between the trigger and the panel. Defaults to the web `POPOVER_GAP`.
     side_offset: Option<f32>,
     inline_open: bool,
+    /// App-owned open flag. Prefer this when open/close must be driven outside
+    /// paint — [`crate::set_popup_open`] / [`crate::is_popup_open`] need
+    /// `Window::current_view` and panic from poll / action handlers.
+    open_state: Option<Entity<bool>>,
 }
 
 impl Popover {
@@ -62,7 +66,14 @@ impl Popover {
             placement: AnchorSide::Bottom,
             side_offset: None,
             inline_open: false,
+            open_state: None,
         }
+    }
+
+    /// Drive open/close from an app-owned [`Entity`]. Safe to update outside paint.
+    pub fn open_state(mut self, open: Entity<bool>) -> Self {
+        self.open_state = Some(open);
+        self
     }
 
     /// Optional heading with a close button.
@@ -159,8 +170,8 @@ pub fn popover_panel_at(
         Some(c) => beak.with_center(c),
         None => beak,
     };
-    // One closed outline (panel + beak). A rectangular material plate would
-    // draw a seam through the beak, so beaked chrome uses the path fill.
+    // One closed outline (panel + beak). Materials fuse live blur across the
+    // combined shape (web FloatingSurface mask + backdrop-filter).
     let (chrome_layers, shadows) = crate::components::floating::floating_chrome(
         crate::SurfaceKind::Popover,
         radius::XX_LARGE,
@@ -217,7 +228,9 @@ pub fn popover_panel_at(
 
 impl RenderOnce for Popover {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let open = crate::components::menu::popup_state(&self.id, window, cx);
+        let open = self
+            .open_state
+            .unwrap_or_else(|| crate::components::menu::popup_state(&self.id, window, cx));
         let is_open = *open.read(cx) || self.inline_open;
         let p = presence(
             child_id(&self.id, "presence"),
@@ -230,7 +243,7 @@ impl RenderOnce for Popover {
         // Web `useFloatingPresence`: fade + 6px slide from the trigger side
         // over `duration-fast` (emphasized). (The web also scales from 0.96;
         // GPUI cannot scale a subtree, so that part is not reproduced.)
-        let slide = px(-spacing::X_SMALL * (1. - p.progress));
+        let slide_amt = spacing::X_SMALL * (1. - p.progress);
         let measure = use_layout_probe(&self.id, window, cx);
         let toggle = open.clone();
         let close_out = open.clone();
@@ -268,17 +281,28 @@ impl RenderOnce for Popover {
                 _ => None,
             }
         };
-        let (offset_x, offset_y, resolved_side, beak_center) =
-            match (placed, measure.read(cx).container) {
-                (Some(l), Some(t)) => (
-                    px(l.x - f32::from(t.origin.x)),
-                    px(l.y - f32::from(t.origin.y) - f32::from(t.size.height)),
-                    l.side,
-                    Some(l.beak_center),
-                ),
-                _ => (px(0.), px(0.), preferred, None),
-            };
-        let measured = measure.read(cx).items.first().copied().flatten().is_some();
+        // Window-absolute top-left like Tooltip — relative offset-from-trigger
+        // bottom drifts for Left/Right placements and misaims the beak.
+        let measured = placed.is_some();
+        let (pos, resolved_side, beak_center) = match (placed, measure.read(cx).container) {
+            (Some(l), _) => (point(px(l.x), px(l.y)), l.side, Some(l.beak_center)),
+            (None, Some(t)) => {
+                let pos = match preferred {
+                    AnchorSide::Bottom => point(t.origin.x, t.bottom() + gap),
+                    AnchorSide::Top => point(t.origin.x, t.origin.y - gap),
+                    AnchorSide::Right => point(t.right() + gap, t.origin.y),
+                    AnchorSide::Left => point(t.origin.x - gap, t.origin.y),
+                };
+                (pos, preferred, None)
+            }
+            _ => (point(px(0.), px(0.)), preferred, None),
+        };
+        let slide_pt = match resolved_side {
+            AnchorSide::Bottom => point(px(0.), px(slide_amt)),
+            AnchorSide::Top => point(px(0.), px(-slide_amt)),
+            AnchorSide::Right => point(px(slide_amt), px(0.)),
+            AnchorSide::Left => point(px(-slide_amt), px(0.)),
+        };
         div()
             .id(self.id)
             .relative()
@@ -312,17 +336,14 @@ impl RenderOnce for Popover {
                     cx,
                 )
                 .child(probe(&measure, Some(0)));
-                // `offset_y` is relative to the trigger's bottom; the gap already
-                // includes the beak height via `place_anchored` side_offset.
                 if inline {
                     d.child(
                         div()
                             .mt(if resolved_side == AnchorSide::Top {
                                 px(0.)
                             } else {
-                                gap + slide
+                                gap + px(slide_amt)
                             })
-                            .ml(offset_x)
                             .opacity(p.progress)
                             .child(panel),
                     )
@@ -330,7 +351,7 @@ impl RenderOnce for Popover {
                     d.child(
                         crate::layer(
                             anchored()
-                                .offset(gpui::point(offset_x, offset_y + slide))
+                                .position(pos + slide_pt)
                                 .snap_to_window_with_margin(px(8.))
                                 .child(
                                     div()

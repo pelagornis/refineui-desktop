@@ -189,6 +189,7 @@ impl Material {
             noise: self.noise,
             light: self.lighting.to_backdrop(),
             mask: self.mask.map(Mask::to_backdrop),
+            beak: None,
             shadows,
         }
     }

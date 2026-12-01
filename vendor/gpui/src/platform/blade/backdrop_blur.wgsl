@@ -44,6 +44,9 @@ struct BlurParams {
     mask: vec4<f32>,
     // (shadow count, source offset x, y, _) — offset in downsampled texels.
     misc: vec4<f32>,
+    // Beak: (side, width, height, center). side 0 = none, 1 top, 2 right,
+    // 3 bottom, 4 left. center is along the facing edge from shape.origin.
+    beak: vec4<f32>,
     // Per shadow: (offset x, y, blur sigma, spread), then color (straight RGBA).
     shadows: array<vec4<f32>, 8>,
 }
@@ -126,6 +129,73 @@ fn rrect_distance(position: vec2<f32>, rect: vec4<f32>, radii: vec4<f32>) -> f32
     let radius = min(blur_corner_radius(to_point, radii), min(half_size.x, half_size.y));
     let q = abs(to_point) - half_size + vec2<f32>(radius);
     return length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0) - radius;
+}
+
+// Signed distance to a triangle (Inigo Quilez) — negative inside.
+fn triangle_distance(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>, c: vec2<f32>) -> f32 {
+    let e0 = b - a;
+    let e1 = c - b;
+    let e2 = a - c;
+    let v0 = p - a;
+    let v1 = p - b;
+    let v2 = p - c;
+    let pq0 = v0 - e0 * clamp(dot(v0, e0) / max(dot(e0, e0), 0.0001), 0.0, 1.0);
+    let pq1 = v1 - e1 * clamp(dot(v1, e1) / max(dot(e1, e1), 0.0001), 0.0, 1.0);
+    let pq2 = v2 - e2 * clamp(dot(v2, e2) / max(dot(e2, e2), 0.0001), 0.0, 1.0);
+    let s = sign(e0.x * e2.y - e0.y * e2.x);
+    let d = min(
+        min(
+            vec2<f32>(dot(pq0, pq0), s * (v0.x * e0.y - v0.y * e0.x)),
+            vec2<f32>(dot(pq1, pq1), s * (v1.x * e1.y - v1.y * e1.x)),
+        ),
+        vec2<f32>(dot(pq2, pq2), s * (v2.x * e2.y - v2.y * e2.x)),
+    );
+    return -sqrt(max(d.x, 0.0)) * sign(d.y);
+}
+
+// Union of the rounded plate and an optional isosceles beak.
+fn plate_distance(position: vec2<f32>, rect: vec4<f32>, radii: vec4<f32>, beak: vec4<f32>) -> f32 {
+    var d = rrect_distance(position, rect, radii);
+    let side = beak.x;
+    let bw = beak.y;
+    let bh = beak.z;
+    let bc = beak.w;
+    if (side < 0.5 || bw <= 0.0 || bh <= 0.0) {
+        return d;
+    }
+    // Overlap the base a couple of pixels into the plate so the join is seamless.
+    let overlap = 2.0;
+    var a = vec2<f32>(0.0);
+    var b = vec2<f32>(0.0);
+    var c = vec2<f32>(0.0);
+    if (abs(side - 1.0) < 0.1) {
+        // Top — tip above the top edge.
+        let y = rect.y;
+        a = vec2<f32>(rect.x + bc - bw * 0.5, y + overlap);
+        b = vec2<f32>(rect.x + bc + bw * 0.5, y + overlap);
+        c = vec2<f32>(rect.x + bc, y - bh);
+    } else if (abs(side - 2.0) < 0.1) {
+        // Right.
+        let x = rect.x + rect.z;
+        a = vec2<f32>(x - overlap, rect.y + bc - bw * 0.5);
+        b = vec2<f32>(x - overlap, rect.y + bc + bw * 0.5);
+        c = vec2<f32>(x + bh, rect.y + bc);
+    } else if (abs(side - 3.0) < 0.1) {
+        // Bottom.
+        let y = rect.y + rect.w;
+        a = vec2<f32>(rect.x + bc - bw * 0.5, y - overlap);
+        b = vec2<f32>(rect.x + bc + bw * 0.5, y - overlap);
+        c = vec2<f32>(rect.x + bc, y + bh);
+    } else if (abs(side - 4.0) < 0.1) {
+        // Left.
+        let x = rect.x;
+        a = vec2<f32>(x + overlap, rect.y + bc - bw * 0.5);
+        b = vec2<f32>(x + overlap, rect.y + bc + bw * 0.5);
+        c = vec2<f32>(x - bh, rect.y + bc);
+    } else {
+        return d;
+    }
+    return min(d, triangle_distance(position, a, b, c));
 }
 
 // Outward normal of the rounded rectangle at the closest edge.
@@ -226,7 +296,7 @@ fn blend_tint(base: vec3<f32>, tint: vec3<f32>, mode: f32) -> vec3<f32> {
 fn fs_composite(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     let p = blur_params;
     let shape = p.shape;
-    let distance = rrect_distance(frag.xy, shape, p.radii);
+    let distance = plate_distance(frag.xy, shape, p.radii, p.beak);
     let coverage = clamp(0.5 - distance, 0.0, 1.0);
     let opacity = p.extra.y;
 

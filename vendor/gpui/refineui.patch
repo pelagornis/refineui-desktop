@@ -1,7 +1,7 @@
-diff -ruN /tmp/gpui-orig/src/backdrop_blur.rs vendor/gpui/src/backdrop_blur.rs
---- /tmp/gpui-orig/src/backdrop_blur.rs	1970-01-01 09:00:00.000000000 +0900
-+++ vendor/gpui/src/backdrop_blur.rs	2026-11-20 15:10:32.000000000 +0900
-@@ -0,0 +1,402 @@
+diff --color -ruN /tmp/gpui-orig/src/backdrop_blur.rs vendor/gpui/src/backdrop_blur.rs
+--- /tmp/gpui-orig/src/backdrop_blur.rs	1970-01-01 09:00:00
++++ vendor/gpui/src/backdrop_blur.rs	2026-12-01 13:48:11
+@@ -0,0 +1,408 @@
 +//! RefineUI patch: renderer-independent planning for backdrop blur.
 +//!
 +//! Both the Blade and the Metal renderer run the same steps (copy → downsample
@@ -32,6 +32,10 @@ diff -ruN /tmp/gpui-orig/src/backdrop_blur.rs vendor/gpui/src/backdrop_blur.rs
 +    pub light_color: [f32; 4],
 +    pub mask: [f32; 4],
 +    pub misc: [f32; 4],
++    /// Beak protrusion: (side, width, height, center).
++    /// `side`: 0 = none, 1 = top, 2 = right, 3 = bottom, 4 = left.
++    /// `center` is distance along the facing edge from the shape origin.
++    pub beak: [f32; 4],
 +    pub shadows: [[f32; 4]; 8],
 +}
 +
@@ -275,6 +279,7 @@ diff -ruN /tmp/gpui-orig/src/backdrop_blur.rs vendor/gpui/src/backdrop_blur.rs
 +            ],
 +            mask: self.mask,
 +            misc: [count as f32, offset[0], offset[1], 0.0],
++            beak: self.beak,
 +            shadows,
 +        }
 +    }
@@ -319,6 +324,7 @@ diff -ruN /tmp/gpui-orig/src/backdrop_blur.rs vendor/gpui/src/backdrop_blur.rs
 +            noise: 0.0,
 +            light: BackdropBlurLight::default(),
 +            mask: [0.0; 4],
++            beak: [0.0; 4],
 +            shadows: [BackdropBlurShadow::default(); 4],
 +        }
 +    }
@@ -401,12 +407,12 @@ diff -ruN /tmp/gpui-orig/src/backdrop_blur.rs vendor/gpui/src/backdrop_blur.rs
 +    #[test]
 +    fn params_layout_matches_the_shaders() {
 +        // 15 vec4 + 8 vec4 of shadows.
-+        assert_eq!(std::mem::size_of::<BackdropBlurParams>(), 23 * 16);
++        assert_eq!(std::mem::size_of::<BackdropBlurParams>(), 24 * 16);
 +    }
 +}
-diff -ruN /tmp/gpui-orig/src/gpui.rs vendor/gpui/src/gpui.rs
---- /tmp/gpui-orig/src/gpui.rs	2026-11-28 01:03:55.887158661 +0900
-+++ vendor/gpui/src/gpui.rs	2026-11-20 03:35:12.000000000 +0900
+diff --color -ruN /tmp/gpui-orig/src/gpui.rs vendor/gpui/src/gpui.rs
+--- /tmp/gpui-orig/src/gpui.rs	2006-07-24 10:21:28
++++ vendor/gpui/src/gpui.rs	2026-11-20 03:35:12
 @@ -13,6 +13,7 @@
  mod arena;
  mod asset_cache;
@@ -415,10 +421,10 @@ diff -ruN /tmp/gpui-orig/src/gpui.rs vendor/gpui/src/gpui.rs
  mod bounds_tree;
  mod color;
  /// The default colors used by GPUI.
-diff -ruN /tmp/gpui-orig/src/platform/blade/backdrop_blur.wgsl vendor/gpui/src/platform/blade/backdrop_blur.wgsl
---- /tmp/gpui-orig/src/platform/blade/backdrop_blur.wgsl	1970-01-01 09:00:00.000000000 +0900
-+++ vendor/gpui/src/platform/blade/backdrop_blur.wgsl	2026-11-20 03:35:12.000000000 +0900
-@@ -0,0 +1,330 @@
+diff --color -ruN /tmp/gpui-orig/src/platform/blade/backdrop_blur.wgsl vendor/gpui/src/platform/blade/backdrop_blur.wgsl
+--- /tmp/gpui-orig/src/platform/blade/backdrop_blur.wgsl	1970-01-01 09:00:00
++++ vendor/gpui/src/platform/blade/backdrop_blur.wgsl	2026-12-01 13:45:12
+@@ -0,0 +1,400 @@
 +// RefineUI patch: real backdrop blur for the Blade renderer.
 +//
 +// Three steps per blurred plate, all limited to the plate's sampled region:
@@ -465,6 +471,9 @@ diff -ruN /tmp/gpui-orig/src/platform/blade/backdrop_blur.wgsl vendor/gpui/src/p
 +    mask: vec4<f32>,
 +    // (shadow count, source offset x, y, _) — offset in downsampled texels.
 +    misc: vec4<f32>,
++    // Beak: (side, width, height, center). side 0 = none, 1 top, 2 right,
++    // 3 bottom, 4 left. center is along the facing edge from shape.origin.
++    beak: vec4<f32>,
 +    // Per shadow: (offset x, y, blur sigma, spread), then color (straight RGBA).
 +    shadows: array<vec4<f32>, 8>,
 +}
@@ -547,6 +556,73 @@ diff -ruN /tmp/gpui-orig/src/platform/blade/backdrop_blur.wgsl vendor/gpui/src/p
 +    let radius = min(blur_corner_radius(to_point, radii), min(half_size.x, half_size.y));
 +    let q = abs(to_point) - half_size + vec2<f32>(radius);
 +    return length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0) - radius;
++}
++
++// Signed distance to a triangle (Inigo Quilez) — negative inside.
++fn triangle_distance(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>, c: vec2<f32>) -> f32 {
++    let e0 = b - a;
++    let e1 = c - b;
++    let e2 = a - c;
++    let v0 = p - a;
++    let v1 = p - b;
++    let v2 = p - c;
++    let pq0 = v0 - e0 * clamp(dot(v0, e0) / max(dot(e0, e0), 0.0001), 0.0, 1.0);
++    let pq1 = v1 - e1 * clamp(dot(v1, e1) / max(dot(e1, e1), 0.0001), 0.0, 1.0);
++    let pq2 = v2 - e2 * clamp(dot(v2, e2) / max(dot(e2, e2), 0.0001), 0.0, 1.0);
++    let s = sign(e0.x * e2.y - e0.y * e2.x);
++    let d = min(
++        min(
++            vec2<f32>(dot(pq0, pq0), s * (v0.x * e0.y - v0.y * e0.x)),
++            vec2<f32>(dot(pq1, pq1), s * (v1.x * e1.y - v1.y * e1.x)),
++        ),
++        vec2<f32>(dot(pq2, pq2), s * (v2.x * e2.y - v2.y * e2.x)),
++    );
++    return -sqrt(max(d.x, 0.0)) * sign(d.y);
++}
++
++// Union of the rounded plate and an optional isosceles beak.
++fn plate_distance(position: vec2<f32>, rect: vec4<f32>, radii: vec4<f32>, beak: vec4<f32>) -> f32 {
++    var d = rrect_distance(position, rect, radii);
++    let side = beak.x;
++    let bw = beak.y;
++    let bh = beak.z;
++    let bc = beak.w;
++    if (side < 0.5 || bw <= 0.0 || bh <= 0.0) {
++        return d;
++    }
++    // Overlap the base a couple of pixels into the plate so the join is seamless.
++    let overlap = 2.0;
++    var a = vec2<f32>(0.0);
++    var b = vec2<f32>(0.0);
++    var c = vec2<f32>(0.0);
++    if (abs(side - 1.0) < 0.1) {
++        // Top — tip above the top edge.
++        let y = rect.y;
++        a = vec2<f32>(rect.x + bc - bw * 0.5, y + overlap);
++        b = vec2<f32>(rect.x + bc + bw * 0.5, y + overlap);
++        c = vec2<f32>(rect.x + bc, y - bh);
++    } else if (abs(side - 2.0) < 0.1) {
++        // Right.
++        let x = rect.x + rect.z;
++        a = vec2<f32>(x - overlap, rect.y + bc - bw * 0.5);
++        b = vec2<f32>(x - overlap, rect.y + bc + bw * 0.5);
++        c = vec2<f32>(x + bh, rect.y + bc);
++    } else if (abs(side - 3.0) < 0.1) {
++        // Bottom.
++        let y = rect.y + rect.w;
++        a = vec2<f32>(rect.x + bc - bw * 0.5, y - overlap);
++        b = vec2<f32>(rect.x + bc + bw * 0.5, y - overlap);
++        c = vec2<f32>(rect.x + bc, y + bh);
++    } else if (abs(side - 4.0) < 0.1) {
++        // Left.
++        let x = rect.x;
++        a = vec2<f32>(x + overlap, rect.y + bc - bw * 0.5);
++        b = vec2<f32>(x + overlap, rect.y + bc + bw * 0.5);
++        c = vec2<f32>(x - bh, rect.y + bc);
++    } else {
++        return d;
++    }
++    return min(d, triangle_distance(position, a, b, c));
 +}
 +
 +// Outward normal of the rounded rectangle at the closest edge.
@@ -647,7 +723,7 @@ diff -ruN /tmp/gpui-orig/src/platform/blade/backdrop_blur.wgsl vendor/gpui/src/p
 +fn fs_composite(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
 +    let p = blur_params;
 +    let shape = p.shape;
-+    let distance = rrect_distance(frag.xy, shape, p.radii);
++    let distance = plate_distance(frag.xy, shape, p.radii, p.beak);
 +    let coverage = clamp(0.5 - distance, 0.0, 1.0);
 +    let opacity = p.extra.y;
 +
@@ -749,9 +825,9 @@ diff -ruN /tmp/gpui-orig/src/platform/blade/backdrop_blur.wgsl vendor/gpui/src/p
 +    }
 +    return vec4<f32>(result.rgb / max(result.a, 0.0001), result.a);
 +}
-diff -ruN /tmp/gpui-orig/src/platform/blade/blade_renderer.rs vendor/gpui/src/platform/blade/blade_renderer.rs
---- /tmp/gpui-orig/src/platform/blade/blade_renderer.rs	2026-11-28 01:03:55.875158830 +0900
-+++ vendor/gpui/src/platform/blade/blade_renderer.rs	2026-11-20 03:35:12.000000000 +0900
+diff --color -ruN /tmp/gpui-orig/src/platform/blade/blade_renderer.rs vendor/gpui/src/platform/blade/blade_renderer.rs
+--- /tmp/gpui-orig/src/platform/blade/blade_renderer.rs	2006-07-24 10:21:28
++++ vendor/gpui/src/platform/blade/blade_renderer.rs	2026-11-20 03:35:12
 @@ -2,15 +2,20 @@
  #![allow(irrefutable_let_patterns)]
  
@@ -775,7 +851,7 @@ diff -ruN /tmp/gpui-orig/src/platform/blade/blade_renderer.rs vendor/gpui/src/pl
  use std::sync::Arc;
  
  const MAX_FRAME_TIME_MS: u32 = 10000;
-@@ -98,6 +103,52 @@
+@@ -98,7 +103,53 @@
      b_poly_sprites: gpu::BufferPiece,
  }
  
@@ -789,7 +865,7 @@ diff -ruN /tmp/gpui-orig/src/platform/blade/blade_renderer.rs vendor/gpui/src/pl
 +unsafe impl Zeroable for BlurParams {}
 +unsafe impl Pod for BlurParams {}
 +
-+#[derive(blade_macros::ShaderData)]
+ #[derive(blade_macros::ShaderData)]
 +struct ShaderBlurData {
 +    blur_params: BlurParams,
 +    t_blur: gpu::TextureView,
@@ -825,9 +901,10 @@ diff -ruN /tmp/gpui-orig/src/platform/blade/blade_renderer.rs vendor/gpui/src/pl
 +    needs_init: bool,
 +}
 +
- #[derive(blade_macros::ShaderData)]
++#[derive(blade_macros::ShaderData)]
  struct ShaderSurfacesData {
      globals: GlobalParams,
+     surface_locals: SurfaceParams,
 @@ -131,6 +182,9 @@
      mono_sprites: gpu::RenderPipeline,
      poly_sprites: gpu::RenderPipeline,
@@ -1346,9 +1423,9 @@ diff -ruN /tmp/gpui-orig/src/platform/blade/blade_renderer.rs vendor/gpui/src/pl
      }
  }
  
-diff -ruN /tmp/gpui-orig/src/platform/mac/metal_renderer.rs vendor/gpui/src/platform/mac/metal_renderer.rs
---- /tmp/gpui-orig/src/platform/mac/metal_renderer.rs	2026-11-28 01:03:55.875158830 +0900
-+++ vendor/gpui/src/platform/mac/metal_renderer.rs	2026-11-20 03:35:12.000000000 +0900
+diff --color -ruN /tmp/gpui-orig/src/platform/mac/metal_renderer.rs vendor/gpui/src/platform/mac/metal_renderer.rs
+--- /tmp/gpui-orig/src/platform/mac/metal_renderer.rs	2006-07-24 10:21:28
++++ vendor/gpui/src/platform/mac/metal_renderer.rs	2026-11-20 03:35:12
 @@ -1,4 +1,8 @@
  use super::metal_atlas::MetalAtlas;
 +use crate::backdrop_blur::{
@@ -1722,10 +1799,12 @@ diff -ruN /tmp/gpui-orig/src/platform/mac/metal_renderer.rs vendor/gpui/src/plat
      fn draw_paths_to_intermediate(
          &self,
          paths: &[Path<ScaledPixels>],
-@@ -1183,6 +1481,60 @@
+@@ -1181,6 +1479,60 @@
+         zfar: 1.0,
+     });
      command_encoder
- }
- 
++}
++
 +/// RefineUI patch: encode one blur step (`RefineBlurParams` in
 +/// shaders.metal is `BackdropBlurParams`) into `encoder`.
 +fn encode_blur_step(
@@ -1778,15 +1857,13 @@ diff -ruN /tmp/gpui-orig/src/platform/mac/metal_renderer.rs vendor/gpui/src/plat
 +    device
 +        .new_render_pipeline_state(&descriptor)
 +        .expect("could not create render pipeline state")
-+}
-+
+ }
+ 
  fn build_pipeline_state(
-     device: &metal::DeviceRef,
-     library: &metal::LibraryRef,
-diff -ruN /tmp/gpui-orig/src/platform/mac/shaders.metal vendor/gpui/src/platform/mac/shaders.metal
---- /tmp/gpui-orig/src/platform/mac/shaders.metal	2026-11-28 01:03:55.875158830 +0900
-+++ vendor/gpui/src/platform/mac/shaders.metal	2026-11-20 03:35:12.000000000 +0900
-@@ -1237,3 +1237,277 @@
+diff --color -ruN /tmp/gpui-orig/src/platform/mac/shaders.metal vendor/gpui/src/platform/mac/shaders.metal
+--- /tmp/gpui-orig/src/platform/mac/shaders.metal	2006-07-24 10:21:28
++++ vendor/gpui/src/platform/mac/shaders.metal	2026-12-01 14:32:00
+@@ -1237,3 +1237,343 @@
  
    return color;
  }
@@ -1811,6 +1888,9 @@ diff -ruN /tmp/gpui-orig/src/platform/mac/shaders.metal vendor/gpui/src/platform
 +  float4 light_color;
 +  float4 mask;
 +  float4 misc;
++  // Beak: (side, width, height, center). side 0 = none, 1 top, 2 right,
++  // 3 bottom, 4 left.
++  float4 beak;
 +  float4 shadows[8];
 +};
 +
@@ -1888,6 +1968,69 @@ diff -ruN /tmp/gpui-orig/src/platform/mac/shaders.metal vendor/gpui/src/platform
 +  float radius = min(refine_corner_radius(to_point, radii), min(half_size.x, half_size.y));
 +  float2 q = abs(to_point) - half_size + float2(radius);
 +  return length(max(q, float2(0.0))) + min(max(q.x, q.y), 0.0) - radius;
++}
++
++// Inigo Quilez sdTriangle — must match blade/backdrop_blur.wgsl.
++// Component-wise min of (dist², signed cross) pairs; picking the cross of
++// only the nearest edge flips the sign outside near vertices and paints
++// huge frosted ghosts around the beak.
++float refine_triangle_distance(float2 p, float2 a, float2 b, float2 c) {
++  float2 e0 = b - a;
++  float2 e1 = c - b;
++  float2 e2 = a - c;
++  float2 v0 = p - a;
++  float2 v1 = p - b;
++  float2 v2 = p - c;
++  float2 pq0 = v0 - e0 * clamp(dot(v0, e0) / max(dot(e0, e0), 0.0001), 0.0, 1.0);
++  float2 pq1 = v1 - e1 * clamp(dot(v1, e1) / max(dot(e1, e1), 0.0001), 0.0, 1.0);
++  float2 pq2 = v2 - e2 * clamp(dot(v2, e2) / max(dot(e2, e2), 0.0001), 0.0, 1.0);
++  float orient = e0.x * e2.y - e0.y * e2.x;
++  float s = orient < 0.0 ? -1.0 : 1.0;
++  float2 d0 = float2(dot(pq0, pq0), s * (v0.x * e0.y - v0.y * e0.x));
++  float2 d1 = float2(dot(pq1, pq1), s * (v1.x * e1.y - v1.y * e1.x));
++  float2 d2 = float2(dot(pq2, pq2), s * (v2.x * e2.y - v2.y * e2.x));
++  float2 d = min(min(d0, d1), d2);
++  float sgn = d.y < 0.0 ? -1.0 : 1.0;
++  return -sqrt(max(d.x, 0.0)) * sgn;
++}
++
++float refine_plate_distance(float2 position, float4 rect, float4 radii, float4 beak) {
++  float d = refine_rrect_distance(position, rect, radii);
++  float side = beak.x;
++  float bw = beak.y;
++  float bh = beak.z;
++  float bc = beak.w;
++  if (side < 0.5 || bw <= 0.0 || bh <= 0.0) {
++    return d;
++  }
++  float overlap = 2.0;
++  float2 a = float2(0.0);
++  float2 b = float2(0.0);
++  float2 c = float2(0.0);
++  if (abs(side - 1.0) < 0.1) {
++    float y = rect.y;
++    a = float2(rect.x + bc - bw * 0.5, y + overlap);
++    b = float2(rect.x + bc + bw * 0.5, y + overlap);
++    c = float2(rect.x + bc, y - bh);
++  } else if (abs(side - 2.0) < 0.1) {
++    float x = rect.x + rect.z;
++    a = float2(x - overlap, rect.y + bc - bw * 0.5);
++    b = float2(x - overlap, rect.y + bc + bw * 0.5);
++    c = float2(x + bh, rect.y + bc);
++  } else if (abs(side - 3.0) < 0.1) {
++    float y = rect.y + rect.w;
++    a = float2(rect.x + bc - bw * 0.5, y - overlap);
++    b = float2(rect.x + bc + bw * 0.5, y - overlap);
++    c = float2(rect.x + bc, y + bh);
++  } else if (abs(side - 4.0) < 0.1) {
++    float x = rect.x;
++    a = float2(x + overlap, rect.y + bc - bw * 0.5);
++    b = float2(x + overlap, rect.y + bc + bw * 0.5);
++    c = float2(x - bh, rect.y + bc);
++  } else {
++    return d;
++  }
++  return min(d, refine_triangle_distance(position, a, b, c));
 +}
 +
 +float2 refine_rrect_normal(float2 position, float4 rect, float4 radii) {
@@ -1969,7 +2112,7 @@ diff -ruN /tmp/gpui-orig/src/platform/mac/shaders.metal vendor/gpui/src/platform
 +    texture2d<float> t [[texture(0)]]) {
 +  float2 frag = input.position.xy;
 +  float4 shape = p->shape;
-+  float distance = refine_rrect_distance(frag, shape, p->radii);
++  float distance = refine_plate_distance(frag, shape, p->radii, p->beak);
 +  float coverage = saturate(0.5 - distance);
 +  float opacity = p->extra.y;
 +
@@ -2064,9 +2207,9 @@ diff -ruN /tmp/gpui-orig/src/platform/mac/shaders.metal vendor/gpui/src/platform
 +  }
 +  return float4(result.rgb / max(result.a, 0.0001), result.a);
 +}
-diff -ruN /tmp/gpui-orig/src/platform/windows/directx_renderer.rs vendor/gpui/src/platform/windows/directx_renderer.rs
---- /tmp/gpui-orig/src/platform/windows/directx_renderer.rs	2026-11-28 01:03:55.879158774 +0900
-+++ vendor/gpui/src/platform/windows/directx_renderer.rs	2026-11-20 03:35:12.000000000 +0900
+diff --color -ruN /tmp/gpui-orig/src/platform/windows/directx_renderer.rs vendor/gpui/src/platform/windows/directx_renderer.rs
+--- /tmp/gpui-orig/src/platform/windows/directx_renderer.rs	2006-07-24 10:21:28
++++ vendor/gpui/src/platform/windows/directx_renderer.rs	2026-11-20 03:35:12
 @@ -303,6 +303,10 @@
                      sprites,
                  } => self.draw_polychrome_sprites(texture_id, sprites),
@@ -2078,9 +2221,9 @@ diff -ruN /tmp/gpui-orig/src/platform/windows/directx_renderer.rs vendor/gpui/sr
              }.context(format!("scene too large: {} paths, {} shadows, {} quads, {} underlines, {} mono, {} poly, {} surfaces",
                      scene.paths.len(),
                      scene.shadows.len(),
-diff -ruN /tmp/gpui-orig/src/scene.rs vendor/gpui/src/scene.rs
---- /tmp/gpui-orig/src/scene.rs	2026-11-28 01:03:55.883158717 +0900
-+++ vendor/gpui/src/scene.rs	2026-11-20 03:35:12.000000000 +0900
+diff --color -ruN /tmp/gpui-orig/src/scene.rs vendor/gpui/src/scene.rs
+--- /tmp/gpui-orig/src/scene.rs	2006-07-24 10:21:28
++++ vendor/gpui/src/scene.rs	2026-12-01 13:44:51
 @@ -25,6 +25,8 @@
      pub(crate) paint_operations: Vec<PaintOperation>,
      primitive_bounds: BoundsTree<ScaledPixels>,
@@ -2294,7 +2437,7 @@ diff -ruN /tmp/gpui-orig/src/scene.rs vendor/gpui/src/scene.rs
  }
  
  #[derive(Default, Debug, Clone)]
-@@ -668,6 +737,130 @@
+@@ -668,6 +737,161 @@
      }
  }
  
@@ -2325,6 +2468,10 @@ diff -ruN /tmp/gpui-orig/src/scene.rs vendor/gpui/src/scene.rs
 +    /// Linear alpha mask across the shape: (dir.x, dir.y, start, end);
 +    /// a zero direction disables it.
 +    pub mask: [f32; 4],
++    /// Optional triangular beak: (side, width, height, center).
++    /// `side`: 0 = none, 1 = top, 2 = right, 3 = bottom, 4 = left.
++    /// `center` is along the facing edge from the shape origin (device px).
++    pub beak: [f32; 4],
 +    /// Drop shadows drawn by the composite pass *outside* the shape only
 +    /// (CSS `box-shadow` clipping), so they never end up in the backdrop.
 +    pub shadows: [BackdropBlurShadow; 4],
@@ -2378,12 +2525,39 @@ diff -ruN /tmp/gpui-orig/src/scene.rs vendor/gpui/src/scene.rs
 +}
 +
 +impl BackdropBlur {
++    /// Rounded plate plus an optional beak protrusion (before content-mask).
++    pub(crate) fn shape_extent(&self) -> Bounds<ScaledPixels> {
++        let mut bounds = self.bounds;
++        let side = self.beak[0];
++        let height = ScaledPixels(self.beak[2].max(0.0));
++        if height.0 <= 0.0 || side < 0.5 {
++            return bounds;
++        }
++        if (side - 1.0).abs() < 0.1 {
++            // Top
++            bounds.origin.y = bounds.origin.y - height;
++            bounds.size.height = bounds.size.height + height;
++        } else if (side - 2.0).abs() < 0.1 {
++            // Right
++            bounds.size.width = bounds.size.width + height;
++        } else if (side - 3.0).abs() < 0.1 {
++            // Bottom
++            bounds.size.height = bounds.size.height + height;
++        } else if (side - 4.0).abs() < 0.1 {
++            // Left
++            bounds.origin.x = bounds.origin.x - height;
++            bounds.size.width = bounds.size.width + height;
++        }
++        bounds
++    }
++
 +    /// The region the composite writes: the shape and its shadows, clipped
 +    /// to the content mask.
 +    pub(crate) fn draw_bounds(&self) -> Bounds<ScaledPixels> {
-+        let mut bounds = self.bounds;
++        let shape = self.shape_extent();
++        let mut bounds = shape;
 +        for shadow in self.shadows.iter().filter(|s| s.is_visible()) {
-+            bounds = bounds.union(&shadow.extent(&self.bounds));
++            bounds = bounds.union(&shadow.extent(&shape));
 +        }
 +        bounds.intersect(&self.content_mask.bounds)
 +    }
@@ -2401,7 +2575,7 @@ diff -ruN /tmp/gpui-orig/src/scene.rs vendor/gpui/src/scene.rs
 +    /// The region the blur reads: the visible shape grown by the kernel
 +    /// footprint (3σ).
 +    pub(crate) fn sample_bounds(&self) -> Bounds<ScaledPixels> {
-+        let visible = self.bounds.intersect(&self.content_mask.bounds);
++        let visible = self.shape_extent().intersect(&self.content_mask.bounds);
 +        if visible.is_empty() {
 +            return visible;
 +        }
@@ -2425,10 +2599,12 @@ diff -ruN /tmp/gpui-orig/src/scene.rs vendor/gpui/src/scene.rs
  #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
  pub(crate) struct PathId(pub(crate) usize);
  
-@@ -831,3 +1024,325 @@
+@@ -829,5 +1053,331 @@
+             st_position: self.st_position,
+             content_mask: self.content_mask.scale(factor),
          }
-     }
- }
++    }
++}
 +
 +// RefineUI patch: backdrop blur cache keys.
 +//
@@ -2518,6 +2694,9 @@ diff -ruN /tmp/gpui-orig/src/scene.rs vendor/gpui/src/scene.rs
 +            f(h, x);
 +        }
 +        for x in b.mask {
++            f(h, x);
++        }
++        for x in b.beak {
 +            f(h, x);
 +        }
 +        for s in &b.shadows {
@@ -2694,6 +2873,7 @@ diff -ruN /tmp/gpui-orig/src/scene.rs vendor/gpui/src/scene.rs
 +            noise: 0.0,
 +            light: BackdropBlurLight::default(),
 +            mask: [0.0; 4],
++            beak: [0.0; 4],
 +            shadows: [BackdropBlurShadow::default(); 4],
 +        }
 +    }
@@ -2749,11 +2929,11 @@ diff -ruN /tmp/gpui-orig/src/scene.rs vendor/gpui/src/scene.rs
 +        assert_eq!(a, same);
 +        assert_eq!(a, outside);
 +        assert_ne!(a, under);
-+    }
-+}
-diff -ruN /tmp/gpui-orig/src/taffy.rs vendor/gpui/src/taffy.rs
---- /tmp/gpui-orig/src/taffy.rs	2026-11-28 01:03:55.887158661 +0900
-+++ vendor/gpui/src/taffy.rs	2026-11-20 03:35:12.000000000 +0900
+     }
+ }
+diff --color -ruN /tmp/gpui-orig/src/taffy.rs vendor/gpui/src/taffy.rs
+--- /tmp/gpui-orig/src/taffy.rs	2006-07-24 10:21:28
++++ vendor/gpui/src/taffy.rs	2026-11-20 03:35:12
 @@ -309,7 +309,7 @@
              unit: &Option<u16>,
          ) -> Vec<taffy::GridTemplateComponent<T>> {
@@ -2763,9 +2943,9 @@ diff -ruN /tmp/gpui-orig/src/taffy.rs vendor/gpui/src/taffy.rs
                  .unwrap_or_default()
          }
  
-diff -ruN /tmp/gpui-orig/src/window.rs vendor/gpui/src/window.rs
---- /tmp/gpui-orig/src/window.rs	2026-11-28 01:04:31.042657814 +0900
-+++ vendor/gpui/src/window.rs	2026-11-28 00:58:49.874884530 +0900
+diff --color -ruN /tmp/gpui-orig/src/window.rs vendor/gpui/src/window.rs
+--- /tmp/gpui-orig/src/window.rs	2006-07-24 10:21:28
++++ vendor/gpui/src/window.rs	2026-12-01 14:32:08
 @@ -652,6 +652,15 @@
      tooltip: AnyTooltip,
  }
@@ -2836,7 +3016,7 @@ diff -ruN /tmp/gpui-orig/src/window.rs vendor/gpui/src/window.rs
      /// Creates a new painting layer for the specified bounds. A "layer" is a batch
      /// of geometry that are non-overlapping and have the same draw order. This is typically used
      /// for performance reasons.
-@@ -3174,6 +3230,88 @@
+@@ -3174,6 +3230,129 @@
          Ok(())
      }
  
@@ -2894,10 +3074,42 @@ diff -ruN /tmp/gpui-orig/src/window.rs vendor/gpui/src/window.rs
 +                color: shadow.color,
 +            };
 +        }
++        // A beaked plate protrudes past the panel; parent clips often stop at
++        // the panel box. Expand this primitive's mask so the tip can sample
++        // and draw (with_content_mask only intersects / shrinks).
++        let content_mask = {
++            let mut mask = self.content_mask();
++            if let Some(beak) = blur.beak {
++                if beak.width > px(0.) && beak.height > px(0.) {
++                    let h = beak.height;
++                    let bleed = h + px(8.);
++                    let extra = match beak.side {
++                        BackdropBlurBeakSide::Top => Bounds {
++                            origin: point(bounds.origin.x, bounds.origin.y - bleed),
++                            size: size(bounds.size.width, bleed),
++                        },
++                        BackdropBlurBeakSide::Bottom => Bounds {
++                            origin: point(bounds.origin.x, bounds.origin.y + bounds.size.height),
++                            size: size(bounds.size.width, bleed),
++                        },
++                        BackdropBlurBeakSide::Left => Bounds {
++                            origin: point(bounds.origin.x - bleed, bounds.origin.y),
++                            size: size(bleed, bounds.size.height),
++                        },
++                        BackdropBlurBeakSide::Right => Bounds {
++                            origin: point(bounds.origin.x + bounds.size.width, bounds.origin.y),
++                            size: size(bleed, bounds.size.height),
++                        },
++                    };
++                    mask.bounds = mask.bounds.union(&bounds).union(&extra);
++                }
++            }
++            mask.scale(scale_factor)
++        };
 +        self.next_frame.scene.insert_primitive(BackdropBlur {
 +            order: 0,
 +            bounds: bounds.scale(scale_factor),
-+            content_mask: self.content_mask().scale(scale_factor),
++            content_mask,
 +            corner_radii: blur.corner_radii.scale(scale_factor),
 +            sigma: blur.radius.scale(scale_factor),
 +            tint: blur.tint,
@@ -2918,6 +3130,15 @@ diff -ruN /tmp/gpui-orig/src/window.rs vendor/gpui/src/window.rs
 +                reflection: light.reflection,
 +            },
 +            mask,
++            beak: match blur.beak {
++                Some(beak) if beak.width > px(0.) && beak.height > px(0.) => [
++                    beak.side as u8 as f32,
++                    beak.width.scale(scale_factor).0,
++                    beak.height.scale(scale_factor).0,
++                    beak.center.scale(scale_factor).0,
++                ],
++                _ => [0.0; 4],
++            },
 +            shadows,
 +        });
 +    }
@@ -2925,7 +3146,7 @@ diff -ruN /tmp/gpui-orig/src/window.rs vendor/gpui/src/window.rs
      /// Paint a surface into the scene for the next frame at the current z-index.
      ///
      /// This method should only be called as part of the paint phase of element drawing.
-@@ -5101,3 +5239,141 @@
+@@ -5101,3 +5280,173 @@
          border_style,
      }
  }
@@ -2952,6 +3173,10 @@ diff -ruN /tmp/gpui-orig/src/window.rs vendor/gpui/src/window.rs
 +    pub light: BackdropLight,
 +    /// Optional linear alpha mask (fade) across the shape.
 +    pub mask: Option<BackdropMask>,
++    /// Optional triangular beak fused into the blurred plate (Popover /
++    /// Tooltip arrows). When set, coverage is the union of the rounded
++    /// rectangle and the beak so the arrow gets the same live blur.
++    pub beak: Option<BackdropBlurBeak>,
 +    /// Up to four drop shadows, drawn outside the shape only (like CSS
 +    /// `box-shadow`), so they never end up in the blurred backdrop.
 +    pub shadows: [Option<BackdropShadow>; 4],
@@ -2969,9 +3194,37 @@ diff -ruN /tmp/gpui-orig/src/window.rs vendor/gpui/src/window.rs
 +            noise: 0.,
 +            light: BackdropLight::default(),
 +            mask: None,
++            beak: None,
 +            shadows: [None; 4],
 +        }
 +    }
++}
++
++/// RefineUI patch: triangular beak attached to one edge of a backdrop blur.
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub struct BackdropBlurBeak {
++    /// Edge that carries the beak.
++    pub side: BackdropBlurBeakSide,
++    /// Base width along the edge.
++    pub width: Pixels,
++    /// How far the tip protrudes from the edge.
++    pub height: Pixels,
++    /// Distance from the shape's start corner along the edge to the beak center.
++    pub center: Pixels,
++}
++
++/// Which edge of a backdrop-blur plate carries a [`BackdropBlurBeak`].
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
++#[repr(u8)]
++pub enum BackdropBlurBeakSide {
++    /// Tip points up from the top edge.
++    Top = 1,
++    /// Tip points right from the right edge.
++    Right = 2,
++    /// Tip points down from the bottom edge.
++    Bottom = 3,
++    /// Tip points left from the left edge.
++    Left = 4,
 +}
 +
 +/// RefineUI patch: blend mode of a backdrop blur's tint.

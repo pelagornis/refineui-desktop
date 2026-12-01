@@ -327,7 +327,7 @@ shows exactly one gpui.
 
 Material rules for the patch: every effect lives in the one composite pass (keep
 `backdrop_blur.wgsl` and the `refine_blur_composite_fragment` in `shaders.metal` in sync —
-same `BackdropBlurParams` layout, 368 bytes); drop shadows are drawn outside the shape so a
+same `BackdropBlurParams` layout, 384 bytes); drop shadows are drawn outside the shape so a
 material never blurs its own shadow; new primitive kinds must be hashed in
 `scene.rs::backdrop_keys` or the blur cache will reuse stale backdrops. The Metal side cannot be
 run on Linux — after changing it, run `./scripts/test_gpui_patch.sh` (patch unit tests) and `./scripts/macos-check/check.sh` (Rust type-check for

@@ -1258,6 +1258,9 @@ struct RefineBlurParams {
   float4 light_color;
   float4 mask;
   float4 misc;
+  // Beak: (side, width, height, center). side 0 = none, 1 top, 2 right,
+  // 3 bottom, 4 left.
+  float4 beak;
   float4 shadows[8];
 };
 
@@ -1335,6 +1338,69 @@ float refine_rrect_distance(float2 position, float4 rect, float4 radii) {
   float radius = min(refine_corner_radius(to_point, radii), min(half_size.x, half_size.y));
   float2 q = abs(to_point) - half_size + float2(radius);
   return length(max(q, float2(0.0))) + min(max(q.x, q.y), 0.0) - radius;
+}
+
+// Inigo Quilez sdTriangle — must match blade/backdrop_blur.wgsl.
+// Component-wise min of (dist², signed cross) pairs; picking the cross of
+// only the nearest edge flips the sign outside near vertices and paints
+// huge frosted ghosts around the beak.
+float refine_triangle_distance(float2 p, float2 a, float2 b, float2 c) {
+  float2 e0 = b - a;
+  float2 e1 = c - b;
+  float2 e2 = a - c;
+  float2 v0 = p - a;
+  float2 v1 = p - b;
+  float2 v2 = p - c;
+  float2 pq0 = v0 - e0 * clamp(dot(v0, e0) / max(dot(e0, e0), 0.0001), 0.0, 1.0);
+  float2 pq1 = v1 - e1 * clamp(dot(v1, e1) / max(dot(e1, e1), 0.0001), 0.0, 1.0);
+  float2 pq2 = v2 - e2 * clamp(dot(v2, e2) / max(dot(e2, e2), 0.0001), 0.0, 1.0);
+  float orient = e0.x * e2.y - e0.y * e2.x;
+  float s = orient < 0.0 ? -1.0 : 1.0;
+  float2 d0 = float2(dot(pq0, pq0), s * (v0.x * e0.y - v0.y * e0.x));
+  float2 d1 = float2(dot(pq1, pq1), s * (v1.x * e1.y - v1.y * e1.x));
+  float2 d2 = float2(dot(pq2, pq2), s * (v2.x * e2.y - v2.y * e2.x));
+  float2 d = min(min(d0, d1), d2);
+  float sgn = d.y < 0.0 ? -1.0 : 1.0;
+  return -sqrt(max(d.x, 0.0)) * sgn;
+}
+
+float refine_plate_distance(float2 position, float4 rect, float4 radii, float4 beak) {
+  float d = refine_rrect_distance(position, rect, radii);
+  float side = beak.x;
+  float bw = beak.y;
+  float bh = beak.z;
+  float bc = beak.w;
+  if (side < 0.5 || bw <= 0.0 || bh <= 0.0) {
+    return d;
+  }
+  float overlap = 2.0;
+  float2 a = float2(0.0);
+  float2 b = float2(0.0);
+  float2 c = float2(0.0);
+  if (abs(side - 1.0) < 0.1) {
+    float y = rect.y;
+    a = float2(rect.x + bc - bw * 0.5, y + overlap);
+    b = float2(rect.x + bc + bw * 0.5, y + overlap);
+    c = float2(rect.x + bc, y - bh);
+  } else if (abs(side - 2.0) < 0.1) {
+    float x = rect.x + rect.z;
+    a = float2(x - overlap, rect.y + bc - bw * 0.5);
+    b = float2(x - overlap, rect.y + bc + bw * 0.5);
+    c = float2(x + bh, rect.y + bc);
+  } else if (abs(side - 3.0) < 0.1) {
+    float y = rect.y + rect.w;
+    a = float2(rect.x + bc - bw * 0.5, y - overlap);
+    b = float2(rect.x + bc + bw * 0.5, y - overlap);
+    c = float2(rect.x + bc, y + bh);
+  } else if (abs(side - 4.0) < 0.1) {
+    float x = rect.x;
+    a = float2(x + overlap, rect.y + bc - bw * 0.5);
+    b = float2(x + overlap, rect.y + bc + bw * 0.5);
+    c = float2(x - bh, rect.y + bc);
+  } else {
+    return d;
+  }
+  return min(d, refine_triangle_distance(position, a, b, c));
 }
 
 float2 refine_rrect_normal(float2 position, float4 rect, float4 radii) {
@@ -1416,7 +1482,7 @@ fragment float4 refine_blur_composite_fragment(
     texture2d<float> t [[texture(0)]]) {
   float2 frag = input.position.xy;
   float4 shape = p->shape;
-  float distance = refine_rrect_distance(frag, shape, p->radii);
+  float distance = refine_plate_distance(frag, shape, p->radii, p->beak);
   float coverage = saturate(0.5 - distance);
   float opacity = p->extra.y;
 

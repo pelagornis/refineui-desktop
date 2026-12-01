@@ -3284,10 +3284,42 @@ impl Window {
                 color: shadow.color,
             };
         }
+        // A beaked plate protrudes past the panel; parent clips often stop at
+        // the panel box. Expand this primitive's mask so the tip can sample
+        // and draw (with_content_mask only intersects / shrinks).
+        let content_mask = {
+            let mut mask = self.content_mask();
+            if let Some(beak) = blur.beak {
+                if beak.width > px(0.) && beak.height > px(0.) {
+                    let h = beak.height;
+                    let bleed = h + px(8.);
+                    let extra = match beak.side {
+                        BackdropBlurBeakSide::Top => Bounds {
+                            origin: point(bounds.origin.x, bounds.origin.y - bleed),
+                            size: size(bounds.size.width, bleed),
+                        },
+                        BackdropBlurBeakSide::Bottom => Bounds {
+                            origin: point(bounds.origin.x, bounds.origin.y + bounds.size.height),
+                            size: size(bounds.size.width, bleed),
+                        },
+                        BackdropBlurBeakSide::Left => Bounds {
+                            origin: point(bounds.origin.x - bleed, bounds.origin.y),
+                            size: size(bleed, bounds.size.height),
+                        },
+                        BackdropBlurBeakSide::Right => Bounds {
+                            origin: point(bounds.origin.x + bounds.size.width, bounds.origin.y),
+                            size: size(bleed, bounds.size.height),
+                        },
+                    };
+                    mask.bounds = mask.bounds.union(&bounds).union(&extra);
+                }
+            }
+            mask.scale(scale_factor)
+        };
         self.next_frame.scene.insert_primitive(BackdropBlur {
             order: 0,
             bounds: bounds.scale(scale_factor),
-            content_mask: self.content_mask().scale(scale_factor),
+            content_mask,
             corner_radii: blur.corner_radii.scale(scale_factor),
             sigma: blur.radius.scale(scale_factor),
             tint: blur.tint,
@@ -3308,6 +3340,15 @@ impl Window {
                 reflection: light.reflection,
             },
             mask,
+            beak: match blur.beak {
+                Some(beak) if beak.width > px(0.) && beak.height > px(0.) => [
+                    beak.side as u8 as f32,
+                    beak.width.scale(scale_factor).0,
+                    beak.height.scale(scale_factor).0,
+                    beak.center.scale(scale_factor).0,
+                ],
+                _ => [0.0; 4],
+            },
             shadows,
         });
     }
@@ -5262,6 +5303,10 @@ pub struct BackdropBlurStyle {
     pub light: BackdropLight,
     /// Optional linear alpha mask (fade) across the shape.
     pub mask: Option<BackdropMask>,
+    /// Optional triangular beak fused into the blurred plate (Popover /
+    /// Tooltip arrows). When set, coverage is the union of the rounded
+    /// rectangle and the beak so the arrow gets the same live blur.
+    pub beak: Option<BackdropBlurBeak>,
     /// Up to four drop shadows, drawn outside the shape only (like CSS
     /// `box-shadow`), so they never end up in the blurred backdrop.
     pub shadows: [Option<BackdropShadow>; 4],
@@ -5279,9 +5324,37 @@ impl Default for BackdropBlurStyle {
             noise: 0.,
             light: BackdropLight::default(),
             mask: None,
+            beak: None,
             shadows: [None; 4],
         }
     }
+}
+
+/// RefineUI patch: triangular beak attached to one edge of a backdrop blur.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BackdropBlurBeak {
+    /// Edge that carries the beak.
+    pub side: BackdropBlurBeakSide,
+    /// Base width along the edge.
+    pub width: Pixels,
+    /// How far the tip protrudes from the edge.
+    pub height: Pixels,
+    /// Distance from the shape's start corner along the edge to the beak center.
+    pub center: Pixels,
+}
+
+/// Which edge of a backdrop-blur plate carries a [`BackdropBlurBeak`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum BackdropBlurBeakSide {
+    /// Tip points up from the top edge.
+    Top = 1,
+    /// Tip points right from the right edge.
+    Right = 2,
+    /// Tip points down from the bottom edge.
+    Bottom = 3,
+    /// Tip points left from the left edge.
+    Left = 4,
 }
 
 /// RefineUI patch: blend mode of a backdrop blur's tint.

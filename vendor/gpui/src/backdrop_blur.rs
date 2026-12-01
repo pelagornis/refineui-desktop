@@ -28,6 +28,10 @@ pub(crate) struct BackdropBlurParams {
     pub light_color: [f32; 4],
     pub mask: [f32; 4],
     pub misc: [f32; 4],
+    /// Beak protrusion: (side, width, height, center).
+    /// `side`: 0 = none, 1 = top, 2 = right, 3 = bottom, 4 = left.
+    /// `center` is distance along the facing edge from the shape origin.
+    pub beak: [f32; 4],
     pub shadows: [[f32; 4]; 8],
 }
 
@@ -271,6 +275,7 @@ impl BackdropBlur {
             ],
             mask: self.mask,
             misc: [count as f32, offset[0], offset[1], 0.0],
+            beak: self.beak,
             shadows,
         }
     }
@@ -315,6 +320,7 @@ mod tests {
             noise: 0.0,
             light: BackdropBlurLight::default(),
             mask: [0.0; 4],
+            beak: [0.0; 4],
             shadows: [BackdropBlurShadow::default(); 4],
         }
     }
@@ -397,6 +403,6 @@ mod tests {
     #[test]
     fn params_layout_matches_the_shaders() {
         // 15 vec4 + 8 vec4 of shadows.
-        assert_eq!(std::mem::size_of::<BackdropBlurParams>(), 23 * 16);
+        assert_eq!(std::mem::size_of::<BackdropBlurParams>(), 24 * 16);
     }
 }

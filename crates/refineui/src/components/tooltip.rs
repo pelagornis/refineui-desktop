@@ -194,8 +194,7 @@ fn bubble(
     // Web `Tooltip`: transparent hairline-border panel (`roundedMedium`,
     // `bodyXs`, px `sizeMedium` / py `sizeSmall`) over a `FloatingSurface`
     // that fills + strokes the panel and its beak as one outline.
-    // With materials active the panel is the Tooltip material (thin, real
-    // blur) and the outline only strokes it and fills the beak.
+    // With materials: one fused blur plate (panel ∪ beak), like web FloatingSurface.
     let (chrome, shadows) = crate::components::floating::floating_chrome(
         crate::SurfaceKind::Tooltip,
         radius::MEDIUM,

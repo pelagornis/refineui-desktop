@@ -642,12 +642,46 @@ pub(crate) fn fade(progress: f32, panel: impl IntoElement) -> gpui::Div {
     div().opacity(progress).child(panel)
 }
 
-pub(crate) fn popup_state(id: &ElementId, window: &mut Window, cx: &mut App) -> Entity<bool> {
+/// Open/closed flag for a [`crate::Popover`] / [`DropdownMenu`] keyed by `id`.
+pub fn popup_state(id: &ElementId, window: &mut Window, cx: &mut App) -> Entity<bool> {
     window.use_keyed_state(
         ElementId::NamedChild(Box::new(id.clone()), "open".into()),
         cx,
         |_, _| false,
     )
+}
+
+/// Set whether the popover / dropdown with `id` is open (same id as `Popover::new`).
+pub fn set_popup_open(
+    id: impl Into<ElementId>,
+    open: bool,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let id = id.into();
+    popup_state(&id, window, cx).update(cx, |o, cx| {
+        *o = open;
+        cx.notify();
+    });
+}
+
+/// Toggle a popover / dropdown; returns the new open state.
+pub fn toggle_popup(id: impl Into<ElementId>, window: &mut Window, cx: &mut App) -> bool {
+    let id = id.into();
+    let state = popup_state(&id, window, cx);
+    let mut next = false;
+    state.update(cx, |o, cx| {
+        *o = !*o;
+        next = *o;
+        cx.notify();
+    });
+    next
+}
+
+/// Whether the popover / dropdown with `id` is open.
+pub fn is_popup_open(id: impl Into<ElementId>, window: &mut Window, cx: &mut App) -> bool {
+    let id = id.into();
+    *popup_state(&id, window, cx).read(cx)
 }
 
 /// A trigger that opens a [`Menu`] below it.

@@ -764,6 +764,10 @@ pub(crate) struct BackdropBlur {
     /// Linear alpha mask across the shape: (dir.x, dir.y, start, end);
     /// a zero direction disables it.
     pub mask: [f32; 4],
+    /// Optional triangular beak: (side, width, height, center).
+    /// `side`: 0 = none, 1 = top, 2 = right, 3 = bottom, 4 = left.
+    /// `center` is along the facing edge from the shape origin (device px).
+    pub beak: [f32; 4],
     /// Drop shadows drawn by the composite pass *outside* the shape only
     /// (CSS `box-shadow` clipping), so they never end up in the backdrop.
     pub shadows: [BackdropBlurShadow; 4],
@@ -817,12 +821,39 @@ impl BackdropBlurShadow {
 }
 
 impl BackdropBlur {
+    /// Rounded plate plus an optional beak protrusion (before content-mask).
+    pub(crate) fn shape_extent(&self) -> Bounds<ScaledPixels> {
+        let mut bounds = self.bounds;
+        let side = self.beak[0];
+        let height = ScaledPixels(self.beak[2].max(0.0));
+        if height.0 <= 0.0 || side < 0.5 {
+            return bounds;
+        }
+        if (side - 1.0).abs() < 0.1 {
+            // Top
+            bounds.origin.y = bounds.origin.y - height;
+            bounds.size.height = bounds.size.height + height;
+        } else if (side - 2.0).abs() < 0.1 {
+            // Right
+            bounds.size.width = bounds.size.width + height;
+        } else if (side - 3.0).abs() < 0.1 {
+            // Bottom
+            bounds.size.height = bounds.size.height + height;
+        } else if (side - 4.0).abs() < 0.1 {
+            // Left
+            bounds.origin.x = bounds.origin.x - height;
+            bounds.size.width = bounds.size.width + height;
+        }
+        bounds
+    }
+
     /// The region the composite writes: the shape and its shadows, clipped
     /// to the content mask.
     pub(crate) fn draw_bounds(&self) -> Bounds<ScaledPixels> {
-        let mut bounds = self.bounds;
+        let shape = self.shape_extent();
+        let mut bounds = shape;
         for shadow in self.shadows.iter().filter(|s| s.is_visible()) {
-            bounds = bounds.union(&shadow.extent(&self.bounds));
+            bounds = bounds.union(&shadow.extent(&shape));
         }
         bounds.intersect(&self.content_mask.bounds)
     }
@@ -840,7 +871,7 @@ impl BackdropBlur {
     /// The region the blur reads: the visible shape grown by the kernel
     /// footprint (3σ).
     pub(crate) fn sample_bounds(&self) -> Bounds<ScaledPixels> {
-        let visible = self.bounds.intersect(&self.content_mask.bounds);
+        let visible = self.shape_extent().intersect(&self.content_mask.bounds);
         if visible.is_empty() {
             return visible;
         }
@@ -1115,6 +1146,9 @@ mod backdrop_keys {
         for x in b.mask {
             f(h, x);
         }
+        for x in b.beak {
+            f(h, x);
+        }
         for s in &b.shadows {
             sp(h, s.offset.x);
             sp(h, s.offset.y);
@@ -1289,6 +1323,7 @@ mod backdrop_tests {
             noise: 0.0,
             light: BackdropBlurLight::default(),
             mask: [0.0; 4],
+            beak: [0.0; 4],
             shadows: [BackdropBlurShadow::default(); 4],
         }
     }
