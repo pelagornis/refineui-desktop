@@ -231,7 +231,11 @@ impl RenderOnce for SegmentedControl {
         if self.full_width {
             pill
         } else {
-            div().id(child_id(&self.id, "hug")).flex().flex_none().child(pill)
+            div()
+                .id(child_id(&self.id, "hug"))
+                .flex()
+                .flex_none()
+                .child(pill)
         }
     }
 }
