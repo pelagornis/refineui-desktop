@@ -155,12 +155,11 @@ impl RenderOnce for SegmentedControl {
             let item_id =
                 ElementId::NamedChild(Box::new(child_id(&parent, "seg")), format!("{ix}").into());
             let (state, i) = use_interaction(&item_id, window, cx);
-            // Hover recolors only unselected labels (web `itemUnselected`).
+            // Hover recolors only unselected labels (web `itemUnselected`);
+            // selected already uses primary, so both share one arm.
             let fg = if self.disabled {
                 c.foreground_disabled
-            } else if selected {
-                c.foreground_primary
-            } else if i.hovered {
+            } else if selected || i.hovered {
                 c.foreground_primary
             } else {
                 c.foreground_secondary
