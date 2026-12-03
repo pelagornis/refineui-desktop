@@ -26,7 +26,7 @@ pub(super) fn stories() -> Vec<Story> {
             name: "Segmented Control",
             group: StoryGroup::Actions,
             summary: "Neutral pill track with a sliding primary thumb.",
-            shot: (640., 280.),
+            shot: (480., 520.),
             render: segmented,
         },
         Story {
@@ -120,6 +120,7 @@ fn segmented(w: &mut Window, cx: &mut App) -> AnyElement {
     let view = state("seg-view", w, cx, || 0usize);
     let range = state("seg-range", w, cx, || 1usize);
     v_stack(16.)
+        .items_start()
         .child(section(
             "Icons",
             SegmentedControl::new(
@@ -136,15 +137,17 @@ fn segmented(w: &mut Window, cx: &mut App) -> AnyElement {
         ))
         .child(section(
             "Sizes",
-            v_stack(12.).children(ControlSize::ALL.into_iter().enumerate().map(|(i, size)| {
-                SegmentedControl::new(
-                    ("seg-size", i),
-                    ["Day", "Week", "Month", "Year"],
-                    *range.read(cx),
-                )
-                .size(size)
-                .on_change(setter(&range))
-            })),
+            v_stack(12.)
+                .items_start()
+                .children(ControlSize::ALL.into_iter().enumerate().map(|(i, size)| {
+                    SegmentedControl::new(
+                        ("seg-size", i),
+                        ["Day", "Week", "Month", "Year"],
+                        *range.read(cx),
+                    )
+                    .size(size)
+                    .on_change(setter(&range))
+                })),
             cx,
         ))
         .into_any_element()

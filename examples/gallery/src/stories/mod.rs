@@ -166,6 +166,7 @@ pub(crate) fn section(
     cx: &App,
 ) -> gpui::Div {
     v_stack(8.)
+        .items_start()
         .child(
             div()
                 .text_size(px(11.))

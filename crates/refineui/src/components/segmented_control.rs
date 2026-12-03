@@ -200,12 +200,16 @@ impl RenderOnce for SegmentedControl {
                     .when_some(handler, |d, h| d.on_click(move |_, w, cx| h(&ix, w, cx))),
             );
         }
-        div()
-            .id(self.id)
+        // Web `inline-flex w-fit`. A column parent (`v_stack` / `section`)
+        // stretches children on the cross axis, which would widen the track to
+        // the widest sibling. Keep the pill as a row-flex item inside a
+        // `flex_none` shell so its width stays the sum of the segments.
+        let pill = div()
+            .id(self.id.clone())
             .relative()
             .flex()
             .flex_none()
-            .when(self.full_width, |d| d.w_full())
+            .when(self.full_width, |d| d.w_full().flex_1())
             .p(px(inset))
             .rounded_full()
             .bg(c.background_surface_hover)
@@ -223,6 +227,11 @@ impl RenderOnce for SegmentedControl {
                         .bg(indicator_bg),
                 )
             })
-            .children(items)
+            .children(items);
+        if self.full_width {
+            pill
+        } else {
+            div().id(child_id(&self.id, "hug")).flex().flex_none().child(pill)
+        }
     }
 }
