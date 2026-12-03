@@ -132,20 +132,20 @@ fn segmented(w: &mut Window, cx: &mut App) -> AnyElement {
                 *view.read(cx),
             )
             .on_change(setter(&view)),
+            cx,
         ))
         .child(section(
             "Sizes",
-            v_stack(12.).children(
-                ControlSize::ALL.into_iter().map(|size| {
-                    SegmentedControl::new(
-                        format!("seg-{}", size.label()),
-                        ["Day", "Week", "Month", "Year"],
-                        *range.read(cx),
-                    )
-                    .size(size)
-                    .on_change(setter(&range))
-                }),
-            ),
+            v_stack(12.).children(ControlSize::ALL.into_iter().enumerate().map(|(i, size)| {
+                SegmentedControl::new(
+                    ("seg-size", i),
+                    ["Day", "Week", "Month", "Year"],
+                    *range.read(cx),
+                )
+                .size(size)
+                .on_change(setter(&range))
+            })),
+            cx,
         ))
         .into_any_element()
 }
