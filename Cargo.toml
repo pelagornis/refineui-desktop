@@ -19,7 +19,7 @@ default-members = [
 exclude = ["vendor/gpui"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.98" # refineui-system-icons requires 1.98
 license = "MIT"
@@ -27,9 +27,9 @@ repository = "https://github.com/pelagornis/refineui-desktop"
 authors = ["Pelagornis"]
 
 [workspace.dependencies]
-refineui = { path = "crates/refineui", version = "0.1.0" }
-refineui-foundation = { path = "crates/refineui-foundation", version = "0.1.0" }
-refineui-material = { path = "crates/refineui-material", version = "0.1.0" }
+refineui = { path = "crates/refineui", version = "0.1.1" }
+refineui-foundation = { path = "crates/refineui-foundation", version = "0.1.1" }
+refineui-material = { path = "crates/refineui-material", version = "0.1.1" }
 gpui = { version = "0.2.2", features = ["runtime_shaders"] } # compile Metal shaders at runtime; no Xcode Metal Toolchain needed
 smallvec = "1"
 unicode-segmentation = "1.12"
