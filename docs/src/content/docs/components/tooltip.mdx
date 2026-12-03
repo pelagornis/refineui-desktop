@@ -121,5 +121,4 @@ Viewport size the panel must stay inside.
 | `fn tooltip_side_offset() -> f32` | Gap between the trigger and the panel — web `spacings.sizeXSmall`. |
 | `fn tooltip_collision_options(side_offset: Option<f32>) -> CollisionOptions` | Collision options used by a live tooltip (`collision_padding` 10, gap `tooltip_side_offset` unless overridden). |
 | `fn place_tooltip(trigger: PlacementRect, viewport: PlacementViewport, desired_width: f32, desired_height: f32, preferred: AnchorSide, align: AnchorAlign, opts: CollisionOptions) -> AnchoredLayout` | Place a tooltip panel on `preferred`, centered on the trigger edge, flipping when that side does not fit. |
-| `fn tooltip_bubble(text: impl Into<SharedString>, cx: &App) -> gpui::Div` | Standalone tooltip bubble for docs / materials stories (no beak — web parity). |
 

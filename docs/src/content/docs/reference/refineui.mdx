@@ -9,7 +9,7 @@ sidebar:
 
 The desktop component library: theme, components, interaction, shell, workspace, platform adapters, motion and (feature `material`) the material glue.
 
-1478 public items in 103 modules. Items in private modules are reached through the re-exports in `lib.rs` (`refineui::prelude::*` for apps). Full signatures: `cargo doc -p refineui --all-features --open`.
+1477 public items in 103 modules. Items in private modules are reached through the re-exports in `lib.rs` (`refineui::prelude::*` for apps). Full signatures: `cargo doc -p refineui --all-features --open`.
 
 
 ## `crate root`
@@ -905,7 +905,7 @@ Source: `crates/refineui/src/components/segmented_control.rs`
 | `Segment::with_icon` | method | Segment with an icon. |
 | `SegmentedControl` | struct | A row of mutually exclusive segments (web `SegmentedControl`). |
 | `SegmentedControl::new` | method | New control. |
-| `SegmentedControl::size` | method | Size (`md` is the web control; `sm` / `lg` adjust block padding). |
+| `SegmentedControl::size` | method | Size (`xs` … `xl`; `md` matches the web default). |
 | `SegmentedControl::full_width` | method | Stretch segments to fill the width. |
 | `SegmentedControl::disabled` | method | Disable every segment. |
 | `SegmentedControl::on_change` | method | Called with the chosen index. |
@@ -1346,7 +1346,6 @@ Source: `crates/refineui/src/components/tooltip.rs`
 | `Tooltip::delay` | method | Hover delay before opening. |
 | `Tooltip::open` | method | Force the tooltip open or closed, skipping hover. Used by docs / |
 | `Tooltip::bubble` | method | Render a static tooltip bubble (used by docs / screenshots). |
-| `tooltip_bubble` | fn | Standalone tooltip bubble for docs / materials stories (no beak — web parity). |
 
 ## `components::tree`
 

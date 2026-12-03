@@ -15,8 +15,9 @@ Mutually exclusive segments for switching views or modes.
 
 ## Usage
 
+- Neutral pill track with a sliding `backgroundPrimary` thumb (web RefineUI 0.6).
+- `size` is `xs`…`xl`; `full_width` stretches segments.
 - Segments accept plain strings or `Segment::with_icon`.
-- Arrow keys move the selection when the control is focused.
 
 ```rust
 use refineui::prelude::*;
@@ -47,12 +48,12 @@ Source: [`crates/refineui/src/components/segmented_control.rs`](https://github.c
 
 ### SegmentedControl
 
-A row of mutually exclusive segments (web `SegmentedControl`).  Pill track (`backgroundBrandSubtle`, 1px `borderDefault`) with a brand indicator (`shadow-2`) that slides to the selected item — transform over `duration-medium`, width over `duration-slow`, both emphasized. Selected text is `foregroundOnBrand`; others `foregroundSecondary`, hover `foregroundPrimary`.
+A row of mutually exclusive segments (web `SegmentedControl`).  Neutral pill track (`backgroundSurfaceHover`, `p-xx-small`, no border) with a primary indicator (`backgroundPrimary`) that slides to the selected item — transform over `duration-medium`, width over `duration-slow`, both emphasized. Selected text is `foregroundPrimary`; others `foregroundSecondary`, hover `foregroundPrimary` (selected labels do not change on hover).
 
 | Method | Description |
 | --- | --- |
 | `fn new(id: impl Into<ElementId>, segments: impl IntoIterator<Item = impl Into<Segment>>, selected: usize) -> Self` | New control. |
-| `fn size(mut self, size: ControlSize) -> Self` | Size (`md` is the web control; `sm` / `lg` adjust block padding). |
+| `fn size(mut self, size: ControlSize) -> Self` | Size (`xs` … `xl`; `md` matches the web default). |
 | `fn full_width(mut self, full: bool) -> Self` | Stretch segments to fill the width. |
 | `fn disabled(mut self, disabled: bool) -> Self` | Disable every segment. |
 | `fn on_change(mut self, f: impl Fn(&usize, &mut Window, &mut App) + 'static) -> Self` | Called with the chosen index. |

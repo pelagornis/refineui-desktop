@@ -247,7 +247,7 @@ page('toggle-button','Toggle Button','actions','components/toggle.rs',['ToggleBu
         cx.notify();
     }));''')
 page('segmented-control','Segmented Control','actions','components/segmented_control.rs',['SegmentedControl','Segment'],'Mutually exclusive segments for switching views or modes.',
- ['Segments accept plain strings or `Segment::with_icon`.','Arrow keys move the selection when the control is focused.'],
+ ['Neutral pill track with a sliding `backgroundPrimary` thumb (web RefineUI 0.6).','`size` is `xs`…`xl`; `full_width` stretches segments.','Segments accept plain strings or `Segment::with_icon`.'],
  '''SegmentedControl::new("view", [
     Segment::with_icon("List", IconName::Document),
     Segment::with_icon("Grid", IconName::Grid),

@@ -25,8 +25,8 @@ pub(super) fn stories() -> Vec<Story> {
             id: "segmented-control",
             name: "Segmented Control",
             group: StoryGroup::Actions,
-            summary: "Mutually exclusive segments.",
-            shot: (560., 180.),
+            summary: "Neutral pill track with a sliding primary thumb.",
+            shot: (640., 280.),
             render: segmented,
         },
         Story {
@@ -118,9 +118,10 @@ fn toggle(w: &mut Window, cx: &mut App) -> AnyElement {
 
 fn segmented(w: &mut Window, cx: &mut App) -> AnyElement {
     let view = state("seg-view", w, cx, || 0usize);
-    let size = state("seg-size", w, cx, || 1usize);
+    let range = state("seg-range", w, cx, || 1usize);
     v_stack(16.)
-        .child(
+        .child(section(
+            "Icons",
             SegmentedControl::new(
                 "seg1",
                 [
@@ -131,12 +132,21 @@ fn segmented(w: &mut Window, cx: &mut App) -> AnyElement {
                 *view.read(cx),
             )
             .on_change(setter(&view)),
-        )
-        .child(
-            SegmentedControl::new("seg2", ["Day", "Week", "Month", "Year"], *size.read(cx))
-                .size(ControlSize::Small)
-                .on_change(setter(&size)),
-        )
+        ))
+        .child(section(
+            "Sizes",
+            v_stack(12.).children(
+                ControlSize::ALL.into_iter().map(|size| {
+                    SegmentedControl::new(
+                        format!("seg-{}", size.label()),
+                        ["Day", "Week", "Month", "Year"],
+                        *range.read(cx),
+                    )
+                    .size(size)
+                    .on_change(setter(&range))
+                }),
+            ),
+        ))
         .into_any_element()
 }
 
