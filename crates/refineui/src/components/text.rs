@@ -362,9 +362,13 @@ impl RenderOnce for Label {
         };
         // `labelSizeTypo`: sm labelSm, md labelMd, lg labelLg; required `*` with xxx-small gap.
         let style = match self.size {
-            ControlSize::Small => refineui_foundation::typography::role::LABEL_SM,
+            ControlSize::XSmall | ControlSize::Small => {
+                refineui_foundation::typography::role::LABEL_SM
+            }
             ControlSize::Medium => refineui_foundation::typography::role::LABEL_MD,
-            ControlSize::Large => refineui_foundation::typography::role::LABEL_LG,
+            ControlSize::Large | ControlSize::XLarge => {
+                refineui_foundation::typography::role::LABEL_LG
+            }
         };
         div()
             .flex()

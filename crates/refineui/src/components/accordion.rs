@@ -179,9 +179,11 @@ fn disclosure_item(
     let focus = use_focus_handle(&trigger_id, 0, window, cx);
     let focused = focus.is_focused(window) && focus_visible(cx);
     let (trigger_text, content_text, icon_px) = match size {
+        ControlSize::XSmall => (role::LABEL_SM, role::BODY_XS, icon::XX_SMALL),
         ControlSize::Small => (role::LABEL_MD, role::BODY_SM, icon::X_SMALL),
         ControlSize::Medium => (role::BODY_LG, role::BODY_MD, icon::SMALL),
         ControlSize::Large => (role::SUBTITLE_LG, role::BODY_LG, icon::MEDIUM),
+        ControlSize::XLarge => (role::SUBTITLE_LG, role::BODY_LG, icon::MEDIUM),
     };
     // Pressed only; open items share the item's hover plate.
     let trigger_bg = if !item.disabled && i.pressed {

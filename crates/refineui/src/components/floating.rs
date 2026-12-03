@@ -4,9 +4,7 @@
 //! beak with a quadratic-rounded tip), filled with the frosted material and
 //! stroked with a single hairline, so the beak is seamless with the panel.
 
-use gpui::{
-    Bounds, Hsla, IntoElement, PathBuilder, Pixels, Point, Styled, canvas, point, px,
-};
+use gpui::{Bounds, Hsla, IntoElement, PathBuilder, Pixels, Point, Styled, canvas, point, px};
 
 /// Which panel edge carries the beak (opposite of the placement side).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -141,15 +139,17 @@ fn towards(from: Point<f32>, to: Point<f32>, d: f32) -> Point<f32> {
     point(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t)
 }
 
-/// Port of web `buildFloatingOutline` into a GPUI path builder. `o` is the
-/// panel's top-left; the beak protrudes outside the panel box.
+/// Rounded-rect (+ optional beak) outline. `o` is the panel's top-left; a
+/// beak protrudes outside the panel box. With no beak this is a plain
+/// rounded rect — never feed a zero-width beak into the tip math (lyon
+/// panics on NaN `line_to` points).
 fn build_outline(
     b: &mut PathBuilder,
     o: Point<Pixels>,
     w: f32,
     h: f32,
     radius: f32,
-    beak: &Beak,
+    beak: Option<&Beak>,
     center: f32,
     inset: f32,
 ) {
@@ -159,15 +159,33 @@ fn build_outline(
     let y0 = inset;
     let x1 = w - inset;
     let y1 = h - inset;
+    if x1 <= x0 || y1 <= y0 {
+        return;
+    }
     let r = (radius - inset)
         .min((x1 - x0) / 2.)
         .min((y1 - y0) / 2.)
         .max(0.);
-    let half = beak.width / 2.;
-    let sin_half = half / (half * half + beak.height * beak.height).sqrt();
-    let reach = beak.height + inset - inset / sin_half;
-    let spread = half * reach / beak.height;
-    let tip_r = beak.tip_radius;
+    let beak = beak.filter(|b| b.width > 0. && b.height > 0.);
+    let (reach, spread, tip_r, side) = match beak {
+        Some(beak) => {
+            let half = beak.width / 2.;
+            let hypot = (half * half + beak.height * beak.height).sqrt();
+            let sin_half = if hypot > 0. { half / hypot } else { 0. };
+            let reach = if sin_half > 0. {
+                beak.height + inset - inset / sin_half
+            } else {
+                beak.height
+            };
+            (
+                reach,
+                half * reach / beak.height,
+                beak.tip_radius,
+                Some(beak.side),
+            )
+        }
+        None => (0., 0., 0., None),
+    };
 
     let beak_seg = |b: &mut PathBuilder, first: Point<f32>, tip: Point<f32>, second: Point<f32>| {
         let before = towards(tip, first, tip_r);
@@ -186,7 +204,7 @@ fn build_outline(
     };
 
     b.move_to(p(point(x0 + r, y0)));
-    if beak.side == BeakSide::Top {
+    if side == Some(BeakSide::Top) {
         beak_seg(
             b,
             point(center - spread, y0),
@@ -196,7 +214,7 @@ fn build_outline(
     }
     b.line_to(p(point(x1 - r, y0)));
     arc(b, point(x1, y0 + r));
-    if beak.side == BeakSide::Right {
+    if side == Some(BeakSide::Right) {
         beak_seg(
             b,
             point(x1, center - spread),
@@ -206,7 +224,7 @@ fn build_outline(
     }
     b.line_to(p(point(x1, y1 - r)));
     arc(b, point(x1 - r, y1));
-    if beak.side == BeakSide::Bottom {
+    if side == Some(BeakSide::Bottom) {
         beak_seg(
             b,
             point(center + spread, y1),
@@ -216,7 +234,7 @@ fn build_outline(
     }
     b.line_to(p(point(x0 + r, y1)));
     arc(b, point(x0, y1 - r));
-    if beak.side == BeakSide::Left {
+    if side == Some(BeakSide::Left) {
         beak_seg(
             b,
             point(x0, center + spread),
@@ -264,34 +282,20 @@ fn paint_outline(
 ) {
     let (origin, w, h) = panel_in_shape(bounds, beak);
     let stroke = refineui_foundation::stroke::HAIRLINE;
-    let none = Beak {
-        side: BeakSide::Top,
-        align: BeakAlign::Center,
-        width: 0.,
-        height: 1.,
-        tip_radius: 0.,
-        inset_start: 0.,
-        inset_end: 0.,
-        center: None,
-    };
-    let (beak, center) = match beak {
-        Some(b) => {
-            let edge = if b.side.vertical() { w } else { h };
-            (*b, resolve_beak_center(edge, b, radius))
-        }
-        None => (none, 0.),
-    };
-    // One closed path for the panel and the beak. The hairline runs around
-    // the arrow so there is no join line.
+    let beak = beak.filter(|b| b.width > 0. && b.height > 0.);
+    let center = beak.map_or(0., |b| {
+        let edge = if b.side.vertical() { w } else { h };
+        resolve_beak_center(edge, b, radius)
+    });
     if fill_panel {
         let mut f = PathBuilder::fill();
-        build_outline(&mut f, origin, w, h, radius, &beak, center, 0.);
+        build_outline(&mut f, origin, w, h, radius, beak, center, 0.);
         if let Ok(path) = f.build() {
             window.paint_path(path, fill);
         }
     }
     let mut s = PathBuilder::stroke(px(stroke));
-    build_outline(&mut s, origin, w, h, radius, &beak, center, stroke / 2.);
+    build_outline(&mut s, origin, w, h, radius, beak, center, stroke / 2.);
     if let Ok(path) = s.build() {
         window.paint_path(path, border);
     }
@@ -327,11 +331,6 @@ pub fn floating_surface(
         ),
         beak.as_ref(),
     )
-}
-
-/// Gap between a trigger and a floating panel: beak height + `sizeXXSmall`.
-pub fn floating_gap(beak_height: f32) -> Pixels {
-    px(beak_height + refineui_foundation::spacing::XX_SMALL)
 }
 
 /// Material-aware floating chrome — web `FloatingSurface`:
@@ -410,25 +409,13 @@ fn paint_outline_stroke(
 ) {
     let (origin, w, h) = panel_in_shape(bounds, beak);
     let stroke = refineui_foundation::stroke::HAIRLINE;
-    let none = Beak {
-        side: BeakSide::Top,
-        align: BeakAlign::Center,
-        width: 0.,
-        height: 1.,
-        tip_radius: 0.,
-        inset_start: 0.,
-        inset_end: 0.,
-        center: None,
-    };
-    let (beak, center) = match beak {
-        Some(b) => {
-            let edge = if b.side.vertical() { w } else { h };
-            (*b, resolve_beak_center(edge, b, radius))
-        }
-        None => (none, 0.),
-    };
+    let beak = beak.filter(|b| b.width > 0. && b.height > 0.);
+    let center = beak.map_or(0., |b| {
+        let edge = if b.side.vertical() { w } else { h };
+        resolve_beak_center(edge, b, radius)
+    });
     let mut s = PathBuilder::stroke(px(stroke));
-    build_outline(&mut s, origin, w, h, radius, &beak, center, stroke / 2.);
+    build_outline(&mut s, origin, w, h, radius, beak, center, stroke / 2.);
     if let Ok(path) = s.build() {
         window.paint_path(path, border);
     }
@@ -485,13 +472,11 @@ fn beaked_material_layer(
                         width: px(beak.width),
                         height: px(beak.height),
                         center: px(center),
+                        tip_radius: px(beak.tip_radius),
                     });
                     // paint_backdrop_blur expands its own content_mask for the
                     // beak; with_content_mask only intersects and cannot grow.
-                    window.paint_backdrop_blur(
-                        Bounds::new(origin, size(px(w), px(h))),
-                        style,
-                    );
+                    window.paint_backdrop_blur(Bounds::new(origin, size(px(w), px(h))), style);
                 } else {
                     // DirectX / reduced transparency: opaque fused outline.
                     paint_floating_surface(

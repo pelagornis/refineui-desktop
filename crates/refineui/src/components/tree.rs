@@ -124,14 +124,14 @@ impl RenderOnce for Tree {
                 selected: None,
             });
         let text = match self.size {
+            ControlSize::XSmall => role::BODY_XS,
             ControlSize::Small => role::BODY_SM,
             ControlSize::Medium => role::BODY_MD,
-            ControlSize::Large => role::BODY_LG,
+            ControlSize::Large | ControlSize::XLarge => role::BODY_LG,
         };
-        let icon = if self.size == ControlSize::Small {
-            12.
-        } else {
-            16.
+        let icon = match self.size {
+            ControlSize::XSmall | ControlSize::Small => 12.,
+            _ => 16.,
         };
         let host = crate::motion::use_layout_probe(&child_id(&self.id, "highlight"), window, cx);
         let ctx = Ctx {

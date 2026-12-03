@@ -1364,7 +1364,7 @@ float refine_triangle_distance(float2 p, float2 a, float2 b, float2 c) {
   return -sqrt(max(d.x, 0.0)) * sgn;
 }
 
-float refine_plate_distance(float2 position, float4 rect, float4 radii, float4 beak) {
+float refine_plate_distance(float2 position, float4 rect, float4 radii, float4 beak, float tip_r) {
   float d = refine_rrect_distance(position, rect, radii);
   float side = beak.x;
   float bw = beak.y;
@@ -1376,31 +1376,41 @@ float refine_plate_distance(float2 position, float4 rect, float4 radii, float4 b
   float overlap = 2.0;
   float2 a = float2(0.0);
   float2 b = float2(0.0);
-  float2 c = float2(0.0);
+  float2 tip = float2(0.0);
   if (abs(side - 1.0) < 0.1) {
     float y = rect.y;
     a = float2(rect.x + bc - bw * 0.5, y + overlap);
     b = float2(rect.x + bc + bw * 0.5, y + overlap);
-    c = float2(rect.x + bc, y - bh);
+    tip = float2(rect.x + bc, y - bh);
   } else if (abs(side - 2.0) < 0.1) {
     float x = rect.x + rect.z;
     a = float2(x - overlap, rect.y + bc - bw * 0.5);
     b = float2(x - overlap, rect.y + bc + bw * 0.5);
-    c = float2(x + bh, rect.y + bc);
+    tip = float2(x + bh, rect.y + bc);
   } else if (abs(side - 3.0) < 0.1) {
     float y = rect.y + rect.w;
     a = float2(rect.x + bc - bw * 0.5, y - overlap);
     b = float2(rect.x + bc + bw * 0.5, y - overlap);
-    c = float2(rect.x + bc, y + bh);
+    tip = float2(rect.x + bc, y + bh);
   } else if (abs(side - 4.0) < 0.1) {
     float x = rect.x;
     a = float2(x + overlap, rect.y + bc - bw * 0.5);
     b = float2(x + overlap, rect.y + bc + bw * 0.5);
-    c = float2(x - bh, rect.y + bc);
+    tip = float2(x - bh, rect.y + bc);
   } else {
     return d;
   }
-  return min(d, refine_triangle_distance(position, a, b, c));
+  float r = clamp(tip_r, 0.0, bh * 0.5);
+  if (r <= 0.001) {
+    return min(d, refine_triangle_distance(position, a, b, tip));
+  }
+  float2 base_mid = (a + b) * 0.5;
+  float2 toward = base_mid - tip;
+  float len = length(toward);
+  float2 center = tip + toward * (r / max(len, 0.0001));
+  float beak_d = min(refine_triangle_distance(position, a, b, center),
+                     length(position - center) - r);
+  return min(d, beak_d);
 }
 
 float2 refine_rrect_normal(float2 position, float4 rect, float4 radii) {
@@ -1482,7 +1492,7 @@ fragment float4 refine_blur_composite_fragment(
     texture2d<float> t [[texture(0)]]) {
   float2 frag = input.position.xy;
   float4 shape = p->shape;
-  float distance = refine_plate_distance(frag, shape, p->radii, p->beak);
+  float distance = refine_plate_distance(frag, shape, p->radii, p->beak, p->misc.w);
   float coverage = saturate(0.5 - distance);
   float opacity = p->extra.y;
 

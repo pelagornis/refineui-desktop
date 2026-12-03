@@ -15,9 +15,11 @@ use crate::{ActiveTheme, Axis, Button, ButtonVariant, ControlSize};
 /// Outer tube radius for a size (`attachedRadius`): Button radius + 2px padding.
 pub fn button_group_radius(size: ControlSize) -> f32 {
     match size {
+        ControlSize::XSmall => 8.,
         ControlSize::Small => 10.,
         ControlSize::Medium => 14.,
         ControlSize::Large => 18.,
+        ControlSize::XLarge => 22.,
     }
 }
 

@@ -67,9 +67,11 @@ pub(crate) fn otp_slot(
         .field(size)
         .height;
     match size {
+        ControlSize::XSmall => (side, radius::MEDIUM, role::BODY_LG),
         ControlSize::Small => (side, radius::LARGE, role::SUBTITLE_LG),
         ControlSize::Medium => (side, radius::X_LARGE, role::TITLE_SM),
         ControlSize::Large => (side, radius::XX_LARGE, role::TITLE_MD),
+        ControlSize::XLarge => (side, radius::XX_LARGE, role::TITLE_MD),
     }
 }
 
@@ -372,9 +374,11 @@ mod tests {
         assert_eq!(OTP_DEFAULT_SIZE, ControlSize::Large);
         assert_eq!(OTP_GAP, 8.);
         let rows = [
+            (ControlSize::XSmall, 32., 6.),
             (ControlSize::Small, 36., 8.),
             (ControlSize::Medium, 44., 12.),
             (ControlSize::Large, 52., 16.),
+            (ControlSize::XLarge, 60., 16.),
         ];
         for density in Density::ALL {
             for (size, side, r) in rows {

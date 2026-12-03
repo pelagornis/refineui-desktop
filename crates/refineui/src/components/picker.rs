@@ -8,7 +8,7 @@ use gpui::{
 };
 use refineui_foundation::{radius, spacing, stroke};
 
-use crate::components::floating::{Beak, BeakAlign, BeakSide, floating_gap, floating_surface};
+use crate::components::floating::floating_surface;
 use crate::motion::{Motion, animate, child_id, presence, probe, use_layout_probe};
 use crate::{ActiveTheme, ControlSize, Icon, IconName, IconSize, StyledExt};
 
@@ -155,7 +155,7 @@ pub(crate) fn picker_popup(
     };
     let toggle = open.clone();
     let close_out = open.clone();
-    let gap = floating_gap(refineui_foundation::size::component::POPOVER_BEAK_HEIGHT);
+    let gap = px(spacing::X_SMALL);
     // Slide from the trigger side: -6px → 0 while entering.
     let slide = px(-spacing::X_SMALL * (1. - p.progress));
     div()
@@ -212,7 +212,7 @@ pub(crate) fn picker_popup(
                                         .text_color(c.foreground_primary)
                                         .child(floating_surface(
                                             radius::XX_LARGE,
-                                            Some(Beak::popover(BeakSide::Top, BeakAlign::End)),
+                                            None,
                                             theme.floating_fill(),
                                             c.border_default,
                                         ))

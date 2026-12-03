@@ -88,6 +88,10 @@ The bar.
 | `fn selected(mut self, id: impl Into<SharedString>) -> Self` | Selected item id. |
 | `fn on_select(mut self, f: impl Fn(&SharedString, &mut Window, &mut App) + 'static) -> Self` | Activation handler (click, Enter, Space). |
 | `fn on_reorder(mut self, f: impl Fn(usize, usize, &mut Window, &mut App) + 'static) -> Self` | Enable drag-to-reorder of the main items: `f(from, to)` with indices into the main item list (sections excluded; `to` is the final index after removal, as `crate::interaction::dnd::reorder`). |
+| `fn on_nest(mut self, f: impl Fn(usize, usize, &mut Window, &mut App) + 'static) -> Self` | Drag main item `from` onto main item `onto` (middle of the tile → `DropEdge::Inside`). |
+| `fn on_extract(mut self, f: impl Fn(SharedString, usize, DropEdge, &mut Window, &mut App) + 'static) -> Self` | Drag a folder child out: `id` lands at main `target` with `edge`. |
+| `fn on_host_drop(mut self, f: impl Fn(&ActivityHostDrag, usize, DropEdge, &mut Window, &mut App) + 'static) -> Self` | Accept `ActivityHostDrag` from outside the bar (e.g. sidebar tabs) with the same Before / After / Inside edge marks as internal reorder. `f(drag, target_main_index, edge, …)` — footer drops use `After` on the last main index (append). |
+| `fn on_context(mut self, f: impl Fn(&SharedString, &mut Window, &mut App) + 'static) -> Self` | Right-click / context on an item. |
 | `fn render_item(mut self, f: impl Fn(&ActivityItem, ActivityItemState, &mut Window, &mut App) -> AnyElement + 'static) -> Self` | Draw every item face yourself (the bar keeps the plate, hit-testing, focus, indicator, badge and tooltip). |
 | `fn fill(mut self, fill: bool) -> Self` | Fill the parent's cross size (default) or hug the content. |
 
@@ -111,8 +115,10 @@ One destination.
 | `fn action(mut self, action: impl Into<SharedString>) -> Self` | The GPUI action this item mirrors — its shortcut shows in the tooltip. |
 | `fn id(&self) -> &SharedString` | Id. |
 | `fn label(&self) -> &SharedString` | Label. |
+| `fn with_label(mut self, label: impl Into<SharedString>) -> Self` | Replace the label (folder rename, custom titles, …). Apps own the string; rebuild the bar after changing it. |
 | `fn icon_name(&self) -> Option<IconName>` | Icon, for icon and folder items. |
 | `fn is_folder(&self) -> bool` | Whether this is a folder. |
+| `fn folder_members(&self) -> Option<&[ActivityItem]>` | Folder members (`None` when this is not a folder). |
 | `fn displayed_badge(&self) -> Option<ItemBadge>` | The badge drawn on the item: its own badge, or for a folder the sum of its members' count badges (a dot when members only have dots). |
 
 ### BarSide

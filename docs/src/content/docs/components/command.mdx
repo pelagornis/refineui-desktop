@@ -70,6 +70,9 @@ The command list (an entity: create with `cx.new(\|cx\| Command::new(window, cx)
 | `fn group(mut self, g: CommandGroup) -> Self` | Add a group. |
 | `fn set_groups(&mut self, groups: Vec<CommandGroup>, cx: &mut Context<Self>)` | Replace every group (e.g. to refresh shortcut labels) and keep the selection valid. |
 | `fn reset(&mut self, cx: &mut Context<Self>)` | Clear the search query. |
+| `fn focus_search(&self, window: &mut Window, cx: &App)` | Focus the search field (e.g. when opening a floating command window). |
+| `fn selected_value(&self) -> Option<SharedString>` | Currently highlighted item value, if any. |
+| `fn query_text(&self) -> SharedString` | Current search query text. |
 | `fn size(mut self, size: ControlSize) -> Self` | Size of the search field, rows, icons and list radius (web `size`; default `md`, or `lg` inside a `CommandDialog`). |
 | `fn effective_size(&self) -> ControlSize` | The size this command renders at. |
 | `fn should_filter(mut self, on: bool) -> Self` | Filter items by the query (web `shouldFilter`, default `true`). |
@@ -80,6 +83,7 @@ The command list (an entity: create with `cx.new(\|cx\| Command::new(window, cx)
 | `fn empty_text(mut self, t: impl Into<SharedString>) -> Self` | Empty-state text. |
 | `fn search(&self) -> &Entity<TextInput>` | The search field entity (to focus it, read the query…). |
 | `fn selected(&self) -> Option<&SharedString>` | Currently selected item value. |
+| `fn step(&mut self, delta: isize)` | Move the highlight by `delta` rows (↑ / ↓ / tests). |
 | `fn select(&mut self, value: SharedString, window: &mut Window, cx: &mut Context<Self>)` | Runs an item: its `on_select`, then `CommandEvent::Select`, then its `CommandItem::action` (dispatched from the focused element). |
 
 ### CommandGroup

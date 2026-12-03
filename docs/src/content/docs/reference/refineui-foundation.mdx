@@ -269,8 +269,8 @@ Source: `crates/refineui-foundation/src/size.rs`
 | `Density::label` | method | `compact` / `comfortable` / `spacious`. |
 | `Density::desktop` | method | Shell and workspace metrics for this density. |
 | `DesktopMetrics` | struct | Desktop shell / workspace metrics for one `Density` (px). |
-| `ControlSize` | enum | Small / medium / large control size (`sm \| md \| lg`). |
-| `ControlSize::label` | method | `sm` / `md` / `lg`. |
+| `ControlSize` | enum | Control size (`xs \| sm \| md \| lg \| xl`) — web `ControlSize`. |
+| `ControlSize::label` | method | `xs` / `sm` / `md` / `lg` / `xl`. |
 | `ControlMetrics` | struct | Resolved box metrics for a sized control. |
 | `Density::button` | method | Button metrics (`buttonLabelSizeClass` in `button.recipe.ts`). |
 | `Density::field` | method | Text-field metrics (`formControlInputSizeClass` — Input, SpinButton, SearchField). |

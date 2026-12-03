@@ -47,6 +47,14 @@
       "lg"
     ],
     "compact": {
+      "xs": {
+        "height": 20,
+        "padding_x": 4,
+        "padding_y": 2,
+        "radius": 4,
+        "text_size": 10,
+        "icon": 12
+      },
       "sm": {
         "height": 24,
         "padding_x": 8,
@@ -70,9 +78,25 @@
         "radius": 8,
         "text_size": 14,
         "icon": 16
+      },
+      "xl": {
+        "height": 36,
+        "padding_x": 16,
+        "padding_y": 6,
+        "radius": 12,
+        "text_size": 16,
+        "icon": 20
       }
     },
     "comfortable": {
+      "xs": {
+        "height": 32,
+        "padding_x": 8,
+        "padding_y": 4,
+        "radius": 6,
+        "text_size": 12,
+        "icon": 16
+      },
       "sm": {
         "height": 36,
         "padding_x": 10,
@@ -96,9 +120,25 @@
         "radius": 16,
         "text_size": 16,
         "icon": 28
+      },
+      "xl": {
+        "height": 60,
+        "padding_x": 24,
+        "padding_y": 20,
+        "radius": 16,
+        "text_size": 16,
+        "icon": 28
       }
     },
     "spacious": {
+      "xs": {
+        "height": 36,
+        "padding_x": 10,
+        "padding_y": 6,
+        "radius": 8,
+        "text_size": 14,
+        "icon": 20
+      },
       "sm": {
         "height": 40,
         "padding_x": 10,
@@ -122,6 +162,14 @@
         "radius": 16,
         "text_size": 16,
         "icon": 28
+      },
+      "xl": {
+        "height": 64,
+        "padding_x": 24,
+        "padding_y": 20,
+        "radius": 16,
+        "text_size": 20,
+        "icon": 28
       }
     }
   },
@@ -137,6 +185,7 @@
     ],
     "radius": [
       "roundedLarge",
+      "roundedMedium",
       "roundedXLarge",
       "roundedXxLarge"
     ],
@@ -144,6 +193,7 @@
       "sizeSmall"
     ],
     "typography": [
+      "bodyLg",
       "subtitleLg",
       "titleMd",
       "titleSm"

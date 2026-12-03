@@ -41,8 +41,11 @@ inline float length(float2 a){return std::sqrt(dot(a,a));}
 inline float2 normalize(float2 a){return a/length(a);}
 inline float max(float a, float b){return a>b?a:b;} inline float min(float a, float b){return a<b?a:b;}
 inline float2 max(float2 a, float2 b){return float2(max(a.x,b.x),max(a.y,b.y));}
+inline float2 min(float2 a, float2 b){return float2(min(a.x,b.x),min(a.y,b.y));}
 inline float3 max(float3 a, float3 b){return float3(max(a.x,b.x),max(a.y,b.y),max(a.z,b.z));}
+inline float3 min(float3 a, float3 b){return float3(min(a.x,b.x),min(a.y,b.y),min(a.z,b.z));}
 inline float4 max(float4 a, float4 b){return float4(max(a.x,b.x),max(a.y,b.y),max(a.z,b.z),max(a.w,b.w));}
+inline float4 min(float4 a, float4 b){return float4(min(a.x,b.x),min(a.y,b.y),min(a.z,b.z),min(a.w,b.w));}
 inline float2 abs(float2 a){return float2(std::fabs(a.x),std::fabs(a.y));}
 inline float clamp(float x, float a, float b){return min(max(x,a),b);}
 inline float saturate(float x){return clamp(x,0.f,1.f);}

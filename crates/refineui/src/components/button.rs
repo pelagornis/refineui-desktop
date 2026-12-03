@@ -451,9 +451,11 @@ impl RenderOnce for Button {
         let gap = px(spacing::XX_SMALL);
         let (pad_x, pad_y) = if icon_only {
             let p = match size {
+                ControlSize::XSmall => spacing::XXX_SMALL,
                 ControlSize::Small => spacing::XX_SMALL,
                 ControlSize::Medium => spacing::X_SMALL,
                 ControlSize::Large => spacing::MEDIUM,
+                ControlSize::XLarge => spacing::LARGE,
             };
             (p, p)
         } else {

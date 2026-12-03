@@ -3349,6 +3349,14 @@ impl Window {
                 ],
                 _ => [0.0; 4],
             },
+            // Packed into composite `misc.w` so the SDF can round the tip
+            // without growing the 384-byte uniform block.
+            beak_tip_radius: match blur.beak {
+                Some(beak) if beak.width > px(0.) && beak.height > px(0.) => {
+                    beak.tip_radius.scale(scale_factor).0.max(0.0)
+                }
+                _ => 0.0,
+            },
             shadows,
         });
     }
@@ -5341,6 +5349,8 @@ pub struct BackdropBlurBeak {
     pub height: Pixels,
     /// Distance from the shape's start corner along the edge to the beak center.
     pub center: Pixels,
+    /// Tip rounding radius (web `*BeakTipRadius`); `0` keeps a sharp tip.
+    pub tip_radius: Pixels,
 }
 
 /// Which edge of a backdrop-blur plate carries a [`BackdropBlurBeak`].

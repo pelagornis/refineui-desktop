@@ -29,7 +29,7 @@
       "visual": "focusRing on the focused day (keyboard focus only)"
     },
     "disabled": {
-      "status": "planned",
+      "status": "implemented",
       "visual": "day foregroundDisabled, not clickable"
     },
     "loading": {
@@ -73,8 +73,7 @@
       "sizeXxxSmall"
     ],
     "typography": [
-      "captionLg",
-      "subtitleMd"
+      "captionLg"
     ]
   },
   "keyboard": [

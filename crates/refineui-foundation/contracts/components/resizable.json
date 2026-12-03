@@ -87,10 +87,16 @@
   "tokens": {
     "color": [
       "borderDefault",
-      "borderStrong"
+      "borderFocus",
+      "borderStrong",
+      "borderSubtle"
     ],
     "motion": [
       "motion.fast"
+    ],
+    "stroke": [
+      "strokeWidthHairline",
+      "strokeWidthThick"
     ]
   },
   "keyboard": [

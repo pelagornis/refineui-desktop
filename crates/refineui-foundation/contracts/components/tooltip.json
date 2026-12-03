@@ -33,19 +33,21 @@
       "foregroundPrimary"
     ],
     "radius": [
-      "roundedMedium"
+      "roundedXxLarge"
     ],
     "spacing": [
       "sizeMedium",
       "sizeSmall",
-      "sizeXSmall",
-      "sizeXxSmall"
+      "sizeXSmall"
     ],
     "typography": [
       "bodyXs"
     ],
+    "motion": [
+      "motion.fast"
+    ],
     "elevation": [
-      "elevation.floating"
+      "elevation.surface"
     ],
     "stroke": [
       "strokeWidthHairline"

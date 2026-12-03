@@ -9,7 +9,8 @@
   "desktop_target": "Activity Bar / Navigation Rail",
   "rust_types": [
     "ActivityBar",
-    "ActivityDrag"
+    "ActivityDrag",
+    "ActivityHostDrag"
   ],
   "a11y_role": "navigation",
   "states": {
@@ -94,37 +95,44 @@
   "tokens": {
     "color": [
       "backgroundBrand",
+      "backgroundBrandSubtle",
+      "backgroundError",
       "backgroundPrimary",
       "backgroundPrimaryActive",
       "backgroundPrimaryHover",
+      "backgroundSuccess",
       "backgroundSurfaceHover",
       "backgroundSurfaceSelected",
-      "borderDefault",
+      "backgroundWarning",
       "borderFocus",
       "borderSubtle",
       "foregroundDisabled",
       "foregroundOnBrand",
+      "foregroundOnError",
+      "foregroundOnSuccess",
+      "foregroundOnWarning",
       "foregroundPrimary",
       "foregroundSecondary",
       "foregroundTertiary"
     ],
     "radius": [
       "roundedLarge",
-      "roundedSmall",
-      "roundedXxLarge"
+      "roundedMedium",
+      "roundedXLarge"
     ],
     "spacing": [
-      "sizeMedium",
+      "sizeSmall",
       "sizeXSmall",
       "sizeXxSmall",
       "sizeXxxSmall"
     ],
     "typography": [
       "bodySm",
-      "captionLg",
+      "captionMd",
       "captionSm"
     ],
     "motion": [
+      "motion.accordionPanel",
       "motion.fast",
       "motion.indicator",
       "motion.medium"

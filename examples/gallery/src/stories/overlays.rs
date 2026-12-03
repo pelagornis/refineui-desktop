@@ -102,9 +102,8 @@ fn context_menu(_w: &mut Window, _cx: &mut App) -> AnyElement {
 }
 
 /// Web `PopOverDemo`: secondary "Open" trigger, "Dimensions" form content,
-/// centered below the trigger with the beak. Below it, the panel for each
-/// `placement` (static `popover_panel_at`, so the beak side is visible
-/// without a trigger): the beak faces the trigger on every side.
+/// centered below the trigger. Below it, the panel for each `placement`
+/// (static `popover_panel_at`).
 fn popover(w: &mut Window, cx: &mut App) -> AnyElement {
     let shot = state("popover-shot", w, cx, || true);
     let width = w.use_keyed_state("pop-width", cx, |_, cx| {
@@ -158,18 +157,9 @@ fn popover(w: &mut Window, cx: &mut App) -> AnyElement {
     );
     let side = |side: AnchorSide, label: &'static str, cx: &App| {
         let body = Text::new(label).role(TextRole::BodyMd).into_any_element();
-        // Padding leaves room for the 12px beak on the trigger side.
         div()
             .p(px(14.))
-            .child(popover_panel_at(
-                None,
-                body,
-                None,
-                PopoverAlign::Center,
-                side,
-                None,
-                cx,
-            ))
+            .child(popover_panel_at(None, body, None, side, cx))
             .into_any_element()
     };
     v_stack(24.)

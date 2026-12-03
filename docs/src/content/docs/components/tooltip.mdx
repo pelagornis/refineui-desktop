@@ -18,7 +18,7 @@ Hover hint with an optional shortcut, anchored to the trigger (not the pointer).
 - Wrap a trigger with `Tooltip::new(id, text).child(...)`. `Button` and `Toggle` also have a `.tooltip(text)` shorthand. The bubble is centered on the requested side of the control and stays put while the pointer moves inside it.
 - Prefer a side with `.placement(AnchorSide::Top)` (Above) / `Bottom` / `Left` / `Right`; the default is `Bottom`. When that side does not fit in the window, the tooltip flips. `Button::tooltip_placement(..)` sets the same preference for the Button shorthand.
 - `.shortcut("⌘S")` adds a keyboard hint; `.action("app::Save")` reads it from the installed keymap instead (no hint when the action is unbound).
-- The bubble is painted on the Tooltip layer, so an Above placement is never hidden behind its button.
+- The bubble is painted on the Tooltip layer, so an Above placement is never hidden behind its button. Gap is `sizeXSmall`; there is no beak/arrow (web parity).
 
 ```rust
 use refineui::prelude::*;
@@ -37,7 +37,7 @@ cargo run -p refineui-gallery -- --story tooltip
 
 ## Motion
 
-Fades in and slides 6px away from the trigger over `duration-fast` (emphasized); the beak is part of the bubble outline and stays aimed at the trigger center.
+Fades in and slides 6px away from the trigger over `duration-fast` (emphasized).
 
 ## API
 
@@ -49,15 +49,15 @@ A tooltip attached to a trigger child.
 
 | Method | Description |
 | --- | --- |
-| `fn new(id: impl Into<ElementId>, text: impl Into<SharedString>) -> Self` | Attach a hover tooltip to a following `Self::child`. |
-| `fn shortcut(mut self, shortcut: impl Into<SharedString>) -> Self` | Tooltip with a keyboard shortcut hint, e.g. `Tooltip::new("save-tip", "Save").shortcut("⌘S")`. |
-| `fn action(mut self, action: impl Into<SharedString>) -> Self` | Resolve the shortcut from the installed keymap for this action (`⇧⌘P` / `Ctrl+Shift+P`); no hint when unbound. |
-| `fn placement(mut self, side: AnchorSide) -> Self` | Preferred side (web `position`). Defaults to `AnchorSide::Bottom`. Flips when that side does not fit in the window. |
-| `fn align(mut self, align: AnchorAlign) -> Self` | Alignment along the facing edge. Defaults to `AnchorAlign::Center`. |
-| `fn side_offset(mut self, offset: f32) -> Self` | Gap between the trigger and the panel (beak height is already reserved by the default). `0` is allowed. |
-| `fn delay(mut self, delay: Duration) -> Self` | Hover delay before the tooltip appears (web default 120ms). |
+| `fn new(id: impl Into<ElementId>, text: impl Into<SharedString>) -> Self` | New tooltip wrapping a trigger. |
+| `fn child(mut self, child: impl IntoElement) -> Self` | Trigger to wrap. |
+| `fn shortcut(mut self, shortcut: impl Into<SharedString>) -> Self` | Optional shortcut label shown next to the text. |
+| `fn action(mut self, action: impl Into<SharedString>) -> Self` | Resolve the shortcut from a registered keymap action id. |
+| `fn placement(mut self, side: AnchorSide) -> Self` | Preferred side of the trigger (web `side`). |
+| `fn align(mut self, align: AnchorAlign) -> Self` | Alignment along the facing edge (web `align`). |
+| `fn side_offset(mut self, offset: f32) -> Self` | Gap between the trigger and the panel. |
+| `fn delay(mut self, delay: Duration) -> Self` | Hover delay before opening. |
 | `fn open(mut self, open: bool) -> Self` | Force the tooltip open or closed, skipping hover. Used by docs / screenshots so every side can be captured without a pointer. |
-| `fn child(mut self, trigger: impl IntoElement) -> Self` | The control the tooltip is anchored to. |
 | `fn bubble(text: impl Into<SharedString>, cx: &App) -> gpui::Div` | Render a static tooltip bubble (used by docs / screenshots). |
 
 ### AnchorSide
@@ -118,10 +118,8 @@ Viewport size the panel must stay inside.
 
 | Function | Description |
 | --- | --- |
-| `fn tooltip_side_offset() -> f32` | Gap between the trigger and the panel: beak height + `sizeXXSmall`. |
+| `fn tooltip_side_offset() -> f32` | Gap between the trigger and the panel — web `spacings.sizeXSmall`. |
 | `fn tooltip_collision_options(side_offset: Option<f32>) -> CollisionOptions` | Collision options used by a live tooltip (`collision_padding` 10, gap `tooltip_side_offset` unless overridden). |
-| `fn tooltip_beak_side(placement: AnchorSide) -> BeakSide` | Beak edge that faces the trigger for `placement`. |
-| `fn place_tooltip(trigger: PlacementRect, viewport: PlacementViewport, desired_width: f32, desired_height: f32, preferred: AnchorSide, align: AnchorAlign, opts: CollisionOptions) -> AnchoredLayout` | Place a tooltip panel on `preferred`, centered on the trigger edge, flipping when that side does not fit. The returned `beak_center` aims at the trigger midpoint. |
-| `fn tooltip_with_beak(text: impl Into<SharedString>, side: BeakSide, cx: &App) -> gpui::Div` | A tooltip bubble with its 16×8 beak (2px rounded tip) inset `sizeMedium` from the start edge — web default `align="Start"`. `BeakSide::Bottom` is a tooltip shown above its trigger; `Top` one shown below. Used by docs / screenshots. |
-| `fn tooltip_with_beak_aligned(text: impl Into<SharedString>, side: BeakSide, align: BeakAlign, cx: &App) -> gpui::Div` | `tooltip_with_beak` with an explicit beak alignment. |
+| `fn place_tooltip(trigger: PlacementRect, viewport: PlacementViewport, desired_width: f32, desired_height: f32, preferred: AnchorSide, align: AnchorAlign, opts: CollisionOptions) -> AnchoredLayout` | Place a tooltip panel on `preferred`, centered on the trigger edge, flipping when that side does not fit. |
+| `fn tooltip_bubble(text: impl Into<SharedString>, cx: &App) -> gpui::Div` | Standalone tooltip bubble for docs / materials stories (no beak — web parity). |
 

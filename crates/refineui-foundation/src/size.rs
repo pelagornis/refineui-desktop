@@ -112,9 +112,11 @@ pub struct DesktopMetrics {
     pub splitter_hit: f32,
 }
 
-/// Small / medium / large control size (`sm | md | lg`).
+/// Control size (`xs | sm | md | lg | xl`) — web `ControlSize`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ControlSize {
+    /// `xs`
+    XSmall,
     /// `sm`
     Small,
     /// `md` (default)
@@ -122,18 +124,28 @@ pub enum ControlSize {
     Medium,
     /// `lg`
     Large,
+    /// `xl`
+    XLarge,
 }
 
 impl ControlSize {
     /// All sizes, smallest first.
-    pub const ALL: [ControlSize; 3] = [Self::Small, Self::Medium, Self::Large];
+    pub const ALL: [ControlSize; 5] = [
+        Self::XSmall,
+        Self::Small,
+        Self::Medium,
+        Self::Large,
+        Self::XLarge,
+    ];
 
-    /// `sm` / `md` / `lg`.
+    /// `xs` / `sm` / `md` / `lg` / `xl`.
     pub const fn label(self) -> &'static str {
         match self {
+            Self::XSmall => "xs",
             Self::Small => "sm",
             Self::Medium => "md",
             Self::Large => "lg",
+            Self::XLarge => "xl",
         }
     }
 }
@@ -160,6 +172,14 @@ impl Density {
     pub const fn button(self, size: ControlSize) -> ControlMetrics {
         use crate::{radius as r, spacing as s};
         match (self, size) {
+            (Density::Comfortable, ControlSize::XSmall) => ControlMetrics {
+                height: 24.0,
+                padding_x: s::SMALL,
+                padding_y: s::XXX_SMALL,
+                radius: r::MEDIUM,
+                text: role::BODY_XS,
+                icon: icon::XX_SMALL,
+            },
             (Density::Comfortable, ControlSize::Small) => ControlMetrics {
                 height: 28.0,
                 padding_x: s::MEDIUM,
@@ -184,6 +204,22 @@ impl Density {
                 text: role::SUBTITLE_LG,
                 icon: icon::MEDIUM,
             },
+            (Density::Comfortable, ControlSize::XLarge) => ControlMetrics {
+                height: 60.0,
+                padding_x: s::X_LARGE,
+                padding_y: s::LARGE,
+                radius: r::XX_LARGE,
+                text: role::SUBTITLE_LG,
+                icon: icon::MEDIUM,
+            },
+            (Density::Spacious, ControlSize::XSmall) => ControlMetrics {
+                height: 28.0,
+                padding_x: s::MEDIUM,
+                padding_y: s::XX_SMALL,
+                radius: r::LARGE,
+                text: role::BODY_SM,
+                icon: icon::X_SMALL,
+            },
             (Density::Spacious, ControlSize::Small) => ControlMetrics {
                 height: 32.0,
                 padding_x: s::MEDIUM,
@@ -207,6 +243,22 @@ impl Density {
                 radius: r::XX_LARGE,
                 text: role::SUBTITLE_LG,
                 icon: icon::MEDIUM,
+            },
+            (Density::Spacious, ControlSize::XLarge) => ControlMetrics {
+                height: 64.0,
+                padding_x: s::XX_LARGE,
+                padding_y: s::LARGE,
+                radius: r::XX_LARGE,
+                text: role::SUBTITLE_LG,
+                icon: icon::LARGE,
+            },
+            (Density::Compact, ControlSize::XSmall) => ControlMetrics {
+                height: 18.0,
+                padding_x: s::XX_SMALL,
+                padding_y: s::XXX_SMALL,
+                radius: r::SMALL,
+                text: role::CAPTION_SM,
+                icon: icon::XX_SMALL,
             },
             (Density::Compact, ControlSize::Small) => ControlMetrics {
                 height: 22.0,
@@ -232,6 +284,14 @@ impl Density {
                 text: role::BODY_MD,
                 icon: icon::X_SMALL,
             },
+            (Density::Compact, ControlSize::XLarge) => ControlMetrics {
+                height: 36.0,
+                padding_x: s::LARGE,
+                padding_y: s::X_SMALL,
+                radius: r::X_LARGE,
+                text: role::BODY_LG,
+                icon: icon::SMALL,
+            },
         }
     }
 
@@ -239,6 +299,14 @@ impl Density {
     pub const fn field(self, size: ControlSize) -> ControlMetrics {
         use crate::{radius as r, spacing as s};
         match (self, size) {
+            (Density::Comfortable, ControlSize::XSmall) => ControlMetrics {
+                height: 32.0,
+                padding_x: s::SMALL,
+                padding_y: s::XX_SMALL,
+                radius: r::MEDIUM,
+                text: role::BODY_XS,
+                icon: icon::X_SMALL,
+            },
             (Density::Comfortable, ControlSize::Small) => ControlMetrics {
                 height: 36.0,
                 padding_x: s::MEDIUM,
@@ -262,6 +330,22 @@ impl Density {
                 radius: r::XX_LARGE,
                 text: role::BODY_LG,
                 icon: icon::LARGE,
+            },
+            (Density::Comfortable, ControlSize::XLarge) => ControlMetrics {
+                height: 60.0,
+                padding_x: s::XX_LARGE,
+                padding_y: s::X_LARGE,
+                radius: r::XX_LARGE,
+                text: role::BODY_LG,
+                icon: icon::LARGE,
+            },
+            (Density::Spacious, ControlSize::XSmall) => ControlMetrics {
+                height: 36.0,
+                padding_x: s::MEDIUM,
+                padding_y: s::X_SMALL,
+                radius: r::LARGE,
+                text: role::BODY_SM,
+                icon: icon::SMALL,
             },
             (Density::Spacious, ControlSize::Small) => ControlMetrics {
                 height: 40.0,
@@ -287,6 +371,22 @@ impl Density {
                 text: role::BODY_LG,
                 icon: icon::LARGE,
             },
+            (Density::Spacious, ControlSize::XLarge) => ControlMetrics {
+                height: 64.0,
+                padding_x: s::XX_LARGE,
+                padding_y: s::X_LARGE,
+                radius: r::XX_LARGE,
+                text: role::SUBTITLE_LG,
+                icon: icon::LARGE,
+            },
+            (Density::Compact, ControlSize::XSmall) => ControlMetrics {
+                height: 20.0,
+                padding_x: s::XX_SMALL,
+                padding_y: s::XXX_SMALL,
+                radius: r::SMALL,
+                text: role::CAPTION_SM,
+                icon: icon::XX_SMALL,
+            },
             (Density::Compact, ControlSize::Small) => ControlMetrics {
                 height: 24.0,
                 padding_x: s::SMALL,
@@ -311,16 +411,26 @@ impl Density {
                 text: role::BODY_MD,
                 icon: icon::X_SMALL,
             },
+            (Density::Compact, ControlSize::XLarge) => ControlMetrics {
+                height: 36.0,
+                padding_x: s::LARGE,
+                padding_y: s::X_SMALL,
+                radius: r::X_LARGE,
+                text: role::BODY_LG,
+                icon: icon::SMALL,
+            },
         }
     }
 
     /// Select trigger (`selectTriggerSizeClass`: button min-heights, select typography).
     pub const fn select(self, size: ControlSize) -> ControlMetrics {
         let b = self.button(size);
-        let text = match (self, size) {
-            (_, ControlSize::Small) => role::CAPTION_MD,
-            (_, ControlSize::Medium) => role::CAPTION_LG,
-            (_, ControlSize::Large) => role::BODY_MD,
+        let text = match size {
+            ControlSize::XSmall => role::CAPTION_SM,
+            ControlSize::Small => role::CAPTION_MD,
+            ControlSize::Medium => role::CAPTION_LG,
+            ControlSize::Large => role::BODY_MD,
+            ControlSize::XLarge => role::BODY_LG,
         };
         ControlMetrics {
             height: b.height,
@@ -336,9 +446,11 @@ impl Density {
     pub const fn chip(self, size: ControlSize) -> ControlMetrics {
         use crate::spacing as s;
         let (height, padding_x, text, ic) = match size {
+            ControlSize::XSmall => (16.0, s::XX_SMALL, role::LABEL_SM, icon::XX_SMALL),
             ControlSize::Small => (20.0, s::X_SMALL, role::LABEL_SM, icon::XX_SMALL),
             ControlSize::Medium => (24.0, s::X_SMALL, role::BODY_SM, icon::X_SMALL),
             ControlSize::Large => (32.0, s::SMALL, role::BODY_LG, icon::SMALL),
+            ControlSize::XLarge => (36.0, s::MEDIUM, role::BODY_LG, icon::MEDIUM),
         };
         ControlMetrics {
             height,

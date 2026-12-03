@@ -111,6 +111,12 @@
       "captionMd",
       "subtitleMd"
     ],
+    "motion": [
+      "motion.sheetEnter",
+      "motion.sheetLeave",
+      "motion.toastEnter",
+      "motion.toastLeave"
+    ],
     "elevation": [
       "elevation.s"
     ],

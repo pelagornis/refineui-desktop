@@ -50,6 +50,14 @@
       "lg"
     ],
     "compact": {
+      "xs": {
+        "height": 16,
+        "padding_x": 4,
+        "padding_y": 0,
+        "radius": 6,
+        "text_size": 12,
+        "icon": 12
+      },
       "sm": {
         "height": 20,
         "padding_x": 6,
@@ -73,9 +81,25 @@
         "radius": 6,
         "text_size": 16,
         "icon": 20
+      },
+      "xl": {
+        "height": 36,
+        "padding_x": 10,
+        "padding_y": 0,
+        "radius": 6,
+        "text_size": 16,
+        "icon": 24
       }
     },
     "comfortable": {
+      "xs": {
+        "height": 16,
+        "padding_x": 4,
+        "padding_y": 0,
+        "radius": 6,
+        "text_size": 12,
+        "icon": 12
+      },
       "sm": {
         "height": 20,
         "padding_x": 6,
@@ -99,9 +123,25 @@
         "radius": 6,
         "text_size": 16,
         "icon": 20
+      },
+      "xl": {
+        "height": 36,
+        "padding_x": 10,
+        "padding_y": 0,
+        "radius": 6,
+        "text_size": 16,
+        "icon": 24
       }
     },
     "spacious": {
+      "xs": {
+        "height": 16,
+        "padding_x": 4,
+        "padding_y": 0,
+        "radius": 6,
+        "text_size": 12,
+        "icon": 12
+      },
       "sm": {
         "height": 20,
         "padding_x": 6,
@@ -125,6 +165,14 @@
         "radius": 6,
         "text_size": 16,
         "icon": 20
+      },
+      "xl": {
+        "height": 36,
+        "padding_x": 10,
+        "padding_y": 0,
+        "radius": 6,
+        "text_size": 16,
+        "icon": 24
       }
     }
   },

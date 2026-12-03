@@ -215,7 +215,7 @@ material_surface(recipes::hud()).p(px(16.)).child("Volume 60%");""")
 page('material-components','Material Components','foundations','components/surface.rs',['Surface','material.rs:SurfaceKind'],
  'Components on the Material Engine: `Surface`, Text / Icon / Separator on surfaces, glass Button and Input, and material Popover, Tooltip, Menu, Toast and Dialog.',
  ['Enable the **`material`** cargo feature of `refineui` (it needs the vendored gpui, see the Material Engine architecture page). Without it — or on DirectX, or with reduced transparency — every component keeps its opaque web-parity look; the API is the same either way. `materials_active(cx)` tells which path is used.',
-  '**Automatic** with the feature: Popover, Tooltip and Menu panels use the Popover / Tooltip / Menu materials (the beak stays an opaque fill — blur is limited to rounded rectangles), and the Dialog / Drawer scrim becomes the Scrim material (the web\'s 2px backdrop blur).',
+  '**Automatic** with the feature: Popover, Tooltip and Menu panels use the Popover / Tooltip / Menu materials, and the Dialog / Drawer scrim becomes the Scrim material (the web\'s 2px backdrop blur).',
   '**Opt-in**: `Button::glass(true)`, `TextInput::glass(true)`, `Toast::material(true)` / `Toaster::material(true)` and `Dialog::material(true)` (Sheet material). Web parity keeps these opaque by default.',
   '`Surface::new(SurfaceKind::…)` is a `div` whose plate is the matching recipe (panel, sidebar, titlebar, popover, menu, tooltip, HUD, sheet, toast, scrim, glass). `Text::on_surface`, `Icon::on_surface` and `Separator::on_surface` pick colors that read on it (light text on the HUD, a translucent rule instead of an opaque gray line).',
   'Materials draw the component\'s shadows outside the shape and its border above the blur, so neither is blurred into the backdrop.'],
@@ -350,7 +350,7 @@ page('select','Select','forms','components/select.rs',['Select','SelectOption','
  ['Parts match web `Select`: trigger, value, content, group / label, separator, item, and a leading check item indicator. Scroll-up / scroll-down buttons exist on the web as empty stubs and are not rendered here.',
   'Open with click, Enter, Space, ↓ or ↑; arrows move (skipping disabled items); Home / End jump; typeahead matches the first letter of `label` / `text_value`; Enter or Space picks; Escape closes.',
   '`Select::new` still takes a flat list of labels. Add structure with `group`, `separator`, `item` or `entries` (`SelectEntry::{Item, Label, Separator}`). `SelectOption` carries `value`, `label`, `disabled` and `text_value`. `on_change` reports the item index (labels and separators are skipped).',
-  'Sizes `sm | md | lg` and appearances `filled | ghost | plain`, plus `disabled`, `placeholder` and `full_width`, match the web.',
+  'Sizes `xs | sm | md | lg | xl` and appearances `filled | ghost | plain`, plus `disabled`, `placeholder` and `full_width`, match the web.',
   'Placement matches the web default (Radix item-aligned, `place_item_aligned`): the popup covers the trigger and the selected row (or the first enabled row when nothing is selected) sits exactly over the trigger value, with the row text lined up with the value text. Collision detection keeps it inside `collision_padding` (default 10): when the rows above the selection do not fit between the window top and the trigger, the popup starts at the top edge and its internal `ScrollArea` is scrolled so the row still lands on the trigger; near the bottom it grows upward instead. It is at most the padded window height (scrolling inside when the list is longer) and at least five rows tall, which can shift it off exact alignment near an edge while still covering the trigger. Like the web (Radix `SelectViewport` scroll expansion, `expand_on_scroll`), a popup opened shorter than the window grows as the list scrolls (wheel, trackpad, scrollbar or arrow keys) before it really scrolls: a popup that starts at the top edge grows down, one that rests on the bottom edge grows up, until it reaches the padded window height or the whole list; the trigger stays covered and the alignment on open is unchanged. The native-blur pop-up window uses the same geometry, scroll and expansion, and resizes itself (keeping the anchored edge) as it grows. Placement is recomputed every frame from the trigger and viewport bounds, so resize and ancestor scroll stay in place.',
   'The list shell uses `rounded-xx-large`, a hairline `border-default`, `p-xx-small` and the frosted surface; items are `p-x-small`, `rounded-large`, `bodyMd`, with a 16px leading check slot. The popup is at least as wide as the trigger (plus the text offset) and fades in place over `Motion::FROSTED` (180ms), without sliding, so the selected row never leaves the value.'],
  '''Select::new("tz", [] as [&str; 0], self.zone)
@@ -425,7 +425,7 @@ page('tooltip','Tooltip','display','components/tooltip.rs',['*fns','Tooltip','co
  ['Wrap a trigger with `Tooltip::new(id, text).child(...)`. `Button` and `Toggle` also have a `.tooltip(text)` shorthand. The bubble is centered on the requested side of the control and stays put while the pointer moves inside it.',
   'Prefer a side with `.placement(AnchorSide::Top)` (Above) / `Bottom` / `Left` / `Right`; the default is `Bottom`. When that side does not fit in the window, the tooltip flips. `Button::tooltip_placement(..)` sets the same preference for the Button shorthand.',
   '`.shortcut("⌘S")` adds a keyboard hint; `.action("app::Save")` reads it from the installed keymap instead (no hint when the action is unbound).',
-  'The bubble is painted on the Tooltip layer, so an Above placement is never hidden behind its button.'],
+  'The bubble is painted on the Tooltip layer, so an Above placement is never hidden behind its button. Gap is `sizeXSmall`; there is no beak/arrow (web parity).'],
  '''Tooltip::new("save-tip", "Save")
     .shortcut("⌘S")
     .placement(AnchorSide::Top)
@@ -530,7 +530,7 @@ page('context-menu','Context Menu','overlays','components/context_menu.rs',['Con
             Menu::new("ctx-more").item(MenuItem::new("Rename")).item(MenuItem::new("Move")),
         ),
 );''')
-page('popover','Popover','overlays','components/popover.rs',['*fns','Popover','PopoverAlign','components/floating.rs:Beak','components/floating.rs:BeakSide','components/floating.rs:BeakAlign'],'Anchored floating panel with rich content and a beak.',['The content closure receives a `close` callback.','Opens below the trigger, centered by default (`placement(AnchorSide::…)` / `align_end()` / `.align(...)`). The 24×12 beak and the panel are one closed outline; the beak aims at the trigger midpoint, clamps off the corner radius, and follows a flip when the preferred side does not have room.'],
+page('popover','Popover','overlays','components/popover.rs',['*fns','Popover','PopoverAlign'],'Anchored floating panel with rich content.',['The content closure receives a `close` callback.','Opens below the trigger, centered by default (`placement(AnchorSide::…)` / `align_end()` / `.align(...)`), with a `sizeXSmall` gap. The preferred side flips when it does not have room. Matches the current web kit (no beak/arrow).'],
  '''Popover::new("dims", Button::new("open", "Open").variant(ButtonVariant::Secondary), |close, _, _| {
     v_stack(16.)
         .child(Text::new("Dimensions"))
@@ -1078,7 +1078,7 @@ MOTION={
  'progress-stepper':'The fill width moves with `duration-panel` (emphasized); pips and labels recolor over `duration-fast`, and upcoming steps preview `foregroundSecondary` on hover.',
  'stepper':'Indicators recolor over `duration-medium`; each connector is one rail between neighbouring markers that fills left → right over `duration-panel` (emphasized).',
  'skeleton':'Opacity pulses 1 → 0.5 → 1 every 1.5s; static under reduced motion.',
- 'tooltip':'Fades in and slides 6px away from the trigger over `duration-fast` (emphasized); the beak is part of the bubble outline and stays aimed at the trigger center.',
+ 'tooltip':'Fades in and slides 6px away from the trigger over `duration-fast` (emphasized).',
  'toast':'Enters from `translateY(-100%)` over 280ms (emphasized), leaves over 200ms (standard); the stack fans out over `duration-panel` on hover.',
  'tabs':'The underline indicator slides and resizes between tabs.',
  'breadcrumb':'Link plates tween over `duration-fast`.',

@@ -768,6 +768,9 @@ pub(crate) struct BackdropBlur {
     /// `side`: 0 = none, 1 = top, 2 = right, 3 = bottom, 4 = left.
     /// `center` is along the facing edge from the shape origin (device px).
     pub beak: [f32; 4],
+    /// Tip rounding radius for [`Self::beak`] (device px). Packed into
+    /// composite `misc.w`.
+    pub beak_tip_radius: f32,
     /// Drop shadows drawn by the composite pass *outside* the shape only
     /// (CSS `box-shadow` clipping), so they never end up in the backdrop.
     pub shadows: [BackdropBlurShadow; 4],
@@ -1149,6 +1152,7 @@ mod backdrop_keys {
         for x in b.beak {
             f(h, x);
         }
+        f(h, b.beak_tip_radius);
         for s in &b.shadows {
             sp(h, s.offset.x);
             sp(h, s.offset.y);
@@ -1324,6 +1328,7 @@ mod backdrop_tests {
             light: BackdropBlurLight::default(),
             mask: [0.0; 4],
             beak: [0.0; 4],
+            beak_tip_radius: 0.0,
             shadows: [BackdropBlurShadow::default(); 4],
         }
     }

@@ -110,9 +110,11 @@ impl RenderOnce for SegmentedControl {
         let probe_state = use_layout_probe(&self.id, window, cx);
         let measured = probe_state.read(cx).relative(self.selected);
         let py = match self.size {
+            ControlSize::XSmall => spacing::XXX_SMALL,
             ControlSize::Small => spacing::XX_SMALL,
             ControlSize::Medium => spacing::X_SMALL,
             ControlSize::Large => spacing::MEDIUM,
+            ControlSize::XLarge => spacing::LARGE,
         };
         // Indicator hover → `selectedHoverBackground`.
         let selected_id = child_id(&self.id, "seg").clone();

@@ -63,7 +63,9 @@
       "bodyLg",
       "bodyMd",
       "bodySm",
+      "bodyXs",
       "labelMd",
+      "labelSm",
       "subtitleLg"
     ],
     "motion": [

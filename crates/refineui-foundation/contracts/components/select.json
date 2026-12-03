@@ -50,6 +50,14 @@
       "lg"
     ],
     "compact": {
+      "xs": {
+        "height": 18,
+        "padding_x": 10,
+        "padding_y": 6,
+        "radius": 8,
+        "text_size": 10,
+        "icon": 16
+      },
       "sm": {
         "height": 22,
         "padding_x": 10,
@@ -73,9 +81,25 @@
         "radius": 8,
         "text_size": 14,
         "icon": 16
+      },
+      "xl": {
+        "height": 36,
+        "padding_x": 10,
+        "padding_y": 6,
+        "radius": 8,
+        "text_size": 16,
+        "icon": 16
       }
     },
     "comfortable": {
+      "xs": {
+        "height": 24,
+        "padding_x": 10,
+        "padding_y": 6,
+        "radius": 8,
+        "text_size": 10,
+        "icon": 16
+      },
       "sm": {
         "height": 28,
         "padding_x": 10,
@@ -99,9 +123,25 @@
         "radius": 8,
         "text_size": 14,
         "icon": 16
+      },
+      "xl": {
+        "height": 60,
+        "padding_x": 10,
+        "padding_y": 6,
+        "radius": 8,
+        "text_size": 16,
+        "icon": 16
       }
     },
     "spacious": {
+      "xs": {
+        "height": 28,
+        "padding_x": 10,
+        "padding_y": 6,
+        "radius": 8,
+        "text_size": 10,
+        "icon": 16
+      },
       "sm": {
         "height": 32,
         "padding_x": 10,
@@ -125,6 +165,14 @@
         "radius": 8,
         "text_size": 14,
         "icon": 16
+      },
+      "xl": {
+        "height": 64,
+        "padding_x": 10,
+        "padding_y": 6,
+        "radius": 8,
+        "text_size": 16,
+        "icon": 16
       }
     }
   },
@@ -140,19 +188,21 @@
       "foregroundDisabled",
       "foregroundPlaceholder",
       "foregroundPrimary",
-      "foregroundPrimaryHover"
+      "foregroundPrimaryHover",
+      "foregroundTertiary"
     ],
     "radius": [
-      "roundedLarge",
-      "roundedXxLarge"
+      "roundedLarge"
     ],
     "spacing": [
       "sizeMedium",
       "sizeXSmall",
-      "sizeXxSmall"
+      "sizeXxSmall",
+      "sizeXxxSmall"
     ],
     "typography": [
-      "bodyMd"
+      "bodyMd",
+      "captionLg"
     ],
     "motion": [
       "motion.fast",

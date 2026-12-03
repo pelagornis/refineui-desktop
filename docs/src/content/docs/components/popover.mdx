@@ -1,6 +1,6 @@
 ---
 title: Popover
-description: "Anchored floating panel with rich content and a beak."
+description: "Anchored floating panel with rich content."
 sidebar:
   order: 62
 ---
@@ -9,14 +9,14 @@ sidebar:
 
 import Screenshot from '../../../components/Screenshot.astro';
 
-Anchored floating panel with rich content and a beak.
+Anchored floating panel with rich content.
 
 <Screenshot id="popover" alt="Popover variants and states" />
 
 ## Usage
 
 - The content closure receives a `close` callback.
-- Opens below the trigger, centered by default (`placement(AnchorSide::…)` / `align_end()` / `.align(...)`). The 24×12 beak and the panel are one closed outline; the beak aims at the trigger midpoint, clamps off the corner radius, and follows a flip when the preferred side does not have room.
+- Opens below the trigger, centered by default (`placement(AnchorSide::…)` / `align_end()` / `.align(...)`), with a `sizeXSmall` gap. The preferred side flips when it does not have room. Matches the current web kit (no beak/arrow).
 
 ```rust
 use refineui::prelude::*;
@@ -50,6 +50,7 @@ Floating panel anchored to a trigger.
 | Method | Description |
 | --- | --- |
 | `fn new(id: impl Into<ElementId>, trigger: impl IntoElement, content: impl Fn(Rc<dyn Fn(&mut App)>, &mut Window, &mut App) -> AnyElement + 'static) -> Self` | New popover (bottom placement, centered — web defaults). |
+| `fn open_state(mut self, open: Entity<bool>) -> Self` | Drive open/close from an app-owned `Entity`. Safe to update outside paint. |
 | `fn title(mut self, title: impl Into<SharedString>) -> Self` | Optional heading with a close button. |
 | `fn placement(mut self, side: AnchorSide) -> Self` | Preferred side of the trigger (web `side`). The panel flips when this side does not have room. |
 | `fn side_offset(mut self, offset: f32) -> Self` | Gap between the trigger and the panel (web `sideOffset`). |
@@ -67,41 +68,10 @@ Panel alignment against the trigger — web `PopoverAlign`.
 | `Center` | Panel centered under the trigger (web default). |
 | `End` | Panel end edge flush with the trigger's end edge. |
 
-### Beak
-
-Beak geometry (all px) — web `componentSizes.*Beak*`.
-
-| Method | Description |
-| --- | --- |
-| `fn tooltip(side: BeakSide, align: BeakAlign) -> Self` | Tooltip beak: 16×8, tip radius 2, insets `sizeMedium`. |
-| `fn popover(side: BeakSide, align: BeakAlign) -> Self` | Popover beak: 24×12, tip radius 4, insets 34 / 30. |
-| `fn with_center(mut self, center: f32) -> Self` | Point the beak at `center` (distance along the edge from the start). |
-
-### BeakSide
-
-Which panel edge carries the beak (opposite of the placement side).
-
-| Variant | Description |
-| --- | --- |
-| `Top` | Beak on the top edge, pointing up (panel below its trigger). |
-| `Bottom` | Beak on the bottom edge, pointing down (panel above its trigger). |
-| `Left` | Beak on the left edge, pointing left (panel right of its trigger). |
-| `Right` | Beak on the right edge, pointing right (panel left of its trigger). |
-
-### BeakAlign
-
-Where the beak sits along its edge — web `FloatingBeakAlign`.
-
-| Variant | Description |
-| --- | --- |
-| `Start` | `insetStart + width/2` from the start corner. |
-| `Center` | Centered on the edge. |
-| `End` | `insetEnd + width/2` from the end corner. |
-
 ### Functions
 
 | Function | Description |
 | --- | --- |
-| `fn popover_panel(title: Option<SharedString>, body: AnyElement, close: Option<Rc<dyn Fn(&mut App)>>, align: PopoverAlign, cx: &App) -> gpui::Stateful<gpui::Div>` | The popover panel chrome on its own (for custom anchoring and docs): web `FloatingSurface` — one frosted outline (panel + 24×12 beak with a 4px rounded tip) stroked with a hairline `borderDefault`, `roundedXXLarge`, floating elevation. `align` places the beak like the web (start inset 34, end inset 30, or centered). |
-| `fn popover_panel_at(title: Option<SharedString>, body: AnyElement, close: Option<Rc<dyn Fn(&mut App)>>, align: PopoverAlign, placement: AnchorSide, beak_center: Option<f32>, cx: &App) -> gpui::Stateful<gpui::Div>` | Like `popover_panel`, with an explicit placement and optional beak center (distance along the facing edge, aimed at the trigger midpoint). |
+| `fn popover_panel(title: Option<SharedString>, body: AnyElement, close: Option<Rc<dyn Fn(&mut App)>>, align: PopoverAlign, cx: &App) -> gpui::Stateful<gpui::Div>` | The popover panel chrome on its own (for custom anchoring and docs): frosted rounded panel with a hairline `borderDefault`, `roundedXXLarge`, surface elevation — web `PopOver` (no beak/arrow). |
+| `fn popover_panel_at(title: Option<SharedString>, body: AnyElement, close: Option<Rc<dyn Fn(&mut App)>>, placement: AnchorSide, cx: &App) -> gpui::Stateful<gpui::Div>` | Like `popover_panel`, with an explicit placement (used by docs to show each side without a live trigger). |
 

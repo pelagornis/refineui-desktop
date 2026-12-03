@@ -630,14 +630,17 @@ impl Render for Command {
         // Web: the list grows up to `min(60vh, 320px)`, then scrolls.
         let list_max_h = list_max_height(f32::from(window.viewport_size().height));
         let (text, py, icon) = match size {
+            ControlSize::XSmall => (role::BODY_XS, spacing::XXX_SMALL, 14.),
             ControlSize::Small => (role::BODY_SM, spacing::XX_SMALL, 16.),
             ControlSize::Medium => (role::BODY_MD, spacing::SMALL, 20.),
             ControlSize::Large => (role::BODY_LG, spacing::MEDIUM, 24.),
+            ControlSize::XLarge => (role::BODY_LG, spacing::LARGE, 28.),
         };
         let list_radius = match size {
+            ControlSize::XSmall => radius::MEDIUM,
             ControlSize::Small => radius::LARGE,
             ControlSize::Medium => radius::X_LARGE,
-            ControlSize::Large => radius::XX_LARGE,
+            ControlSize::Large | ControlSize::XLarge => radius::XX_LARGE,
         };
         let host = use_layout_probe(&child_id(&id, "list"), window, cx);
         let groups = self.visible();

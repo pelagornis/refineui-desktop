@@ -154,7 +154,9 @@ fn triangle_distance(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>, c: vec2<f32>) -> 
 }
 
 // Union of the rounded plate and an optional isosceles beak.
-fn plate_distance(position: vec2<f32>, rect: vec4<f32>, radii: vec4<f32>, beak: vec4<f32>) -> f32 {
+// `tip_r` rounds the tip (web `*BeakTipRadius`): pull the tip vertex toward
+// the base by `tip_r` and union a disk so the outer tip still reaches `bh`.
+fn plate_distance(position: vec2<f32>, rect: vec4<f32>, radii: vec4<f32>, beak: vec4<f32>, tip_r: f32) -> f32 {
     var d = rrect_distance(position, rect, radii);
     let side = beak.x;
     let bw = beak.y;
@@ -167,35 +169,44 @@ fn plate_distance(position: vec2<f32>, rect: vec4<f32>, radii: vec4<f32>, beak: 
     let overlap = 2.0;
     var a = vec2<f32>(0.0);
     var b = vec2<f32>(0.0);
-    var c = vec2<f32>(0.0);
+    var tip = vec2<f32>(0.0);
     if (abs(side - 1.0) < 0.1) {
         // Top — tip above the top edge.
         let y = rect.y;
         a = vec2<f32>(rect.x + bc - bw * 0.5, y + overlap);
         b = vec2<f32>(rect.x + bc + bw * 0.5, y + overlap);
-        c = vec2<f32>(rect.x + bc, y - bh);
+        tip = vec2<f32>(rect.x + bc, y - bh);
     } else if (abs(side - 2.0) < 0.1) {
         // Right.
         let x = rect.x + rect.z;
         a = vec2<f32>(x - overlap, rect.y + bc - bw * 0.5);
         b = vec2<f32>(x - overlap, rect.y + bc + bw * 0.5);
-        c = vec2<f32>(x + bh, rect.y + bc);
+        tip = vec2<f32>(x + bh, rect.y + bc);
     } else if (abs(side - 3.0) < 0.1) {
         // Bottom.
         let y = rect.y + rect.w;
         a = vec2<f32>(rect.x + bc - bw * 0.5, y - overlap);
         b = vec2<f32>(rect.x + bc + bw * 0.5, y - overlap);
-        c = vec2<f32>(rect.x + bc, y + bh);
+        tip = vec2<f32>(rect.x + bc, y + bh);
     } else if (abs(side - 4.0) < 0.1) {
         // Left.
         let x = rect.x;
         a = vec2<f32>(x + overlap, rect.y + bc - bw * 0.5);
         b = vec2<f32>(x + overlap, rect.y + bc + bw * 0.5);
-        c = vec2<f32>(x - bh, rect.y + bc);
+        tip = vec2<f32>(x - bh, rect.y + bc);
     } else {
         return d;
     }
-    return min(d, triangle_distance(position, a, b, c));
+    let r = clamp(tip_r, 0.0, bh * 0.5);
+    if (r <= 0.001) {
+        return min(d, triangle_distance(position, a, b, tip));
+    }
+    let base_mid = (a + b) * 0.5;
+    let toward = base_mid - tip;
+    let len = length(toward);
+    let center = tip + toward * (r / max(len, 0.0001));
+    let beak_d = min(triangle_distance(position, a, b, center), length(position - center) - r);
+    return min(d, beak_d);
 }
 
 // Outward normal of the rounded rectangle at the closest edge.
@@ -296,7 +307,7 @@ fn blend_tint(base: vec3<f32>, tint: vec3<f32>, mode: f32) -> vec3<f32> {
 fn fs_composite(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     let p = blur_params;
     let shape = p.shape;
-    let distance = plate_distance(frag.xy, shape, p.radii, p.beak);
+    let distance = plate_distance(frag.xy, shape, p.radii, p.beak, p.misc.w);
     let coverage = clamp(0.5 - distance, 0.0, 1.0);
     let opacity = p.extra.y;
 

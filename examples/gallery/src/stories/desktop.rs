@@ -624,10 +624,8 @@ fn ab_nest_safe(tree: &mut Vec<AbNode>, from: usize, onto: usize) {
             *open = true;
         }
         AbNode::Leaf { .. } => {
-            let target = std::mem::replace(
-                &mut tree[onto],
-                AbNode::leaf("_", "_", IconName::Folder),
-            );
+            let target =
+                std::mem::replace(&mut tree[onto], AbNode::leaf("_", "_", IconName::Folder));
             tree[onto] = AbNode::Folder {
                 id: SharedString::from(format!("folder-{from}")),
                 label: SharedString::from("Folder"),

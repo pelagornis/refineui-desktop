@@ -274,7 +274,8 @@ impl BackdropBlur {
                 self.tint_blend as f32,
             ],
             mask: self.mask,
-            misc: [count as f32, offset[0], offset[1], 0.0],
+            // misc.w = beak tip radius (device px); x/y/z already used.
+            misc: [count as f32, offset[0], offset[1], self.beak_tip_radius.max(0.0)],
             beak: self.beak,
             shadows,
         }
@@ -321,6 +322,7 @@ mod tests {
             light: BackdropBlurLight::default(),
             mask: [0.0; 4],
             beak: [0.0; 4],
+            beak_tip_radius: 0.0,
             shadows: [BackdropBlurShadow::default(); 4],
         }
     }

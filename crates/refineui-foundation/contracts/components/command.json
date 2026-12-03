@@ -70,7 +70,6 @@
       "foregroundDisabled",
       "foregroundPrimary",
       "foregroundPrimaryHover",
-      "foregroundSecondary",
       "foregroundTertiary"
     ],
     "radius": [
@@ -80,10 +79,10 @@
       "roundedXxLarge"
     ],
     "spacing": [
+      "sizeLarge",
       "sizeMedium",
       "sizeSmall",
       "sizeXSmall",
-      "sizeXxLarge",
       "sizeXxSmall",
       "sizeXxxSmall"
     ],

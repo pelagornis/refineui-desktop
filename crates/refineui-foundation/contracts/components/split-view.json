@@ -88,13 +88,8 @@
     }
   },
   "tokens": {
-    "color": [
-      "borderFocus",
-      "borderSubtle"
-    ],
     "stroke": [
-      "strokeWidthHairline",
-      "strokeWidthThick"
+      "strokeWidthHairline"
     ]
   },
   "keyboard": [

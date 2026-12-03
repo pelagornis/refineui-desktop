@@ -73,7 +73,8 @@
     "typography": [
       "bodyLg",
       "bodyMd",
-      "bodySm"
+      "bodySm",
+      "bodyXs"
     ],
     "motion": [
       "motion.chevron",

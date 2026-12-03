@@ -652,12 +652,7 @@ pub fn popup_state(id: &ElementId, window: &mut Window, cx: &mut App) -> Entity<
 }
 
 /// Set whether the popover / dropdown with `id` is open (same id as `Popover::new`).
-pub fn set_popup_open(
-    id: impl Into<ElementId>,
-    open: bool,
-    window: &mut Window,
-    cx: &mut App,
-) {
+pub fn set_popup_open(id: impl Into<ElementId>, open: bool, window: &mut Window, cx: &mut App) {
     let id = id.into();
     popup_state(&id, window, cx).update(cx, |o, cx| {
         *o = open;

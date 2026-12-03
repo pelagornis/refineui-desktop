@@ -107,7 +107,7 @@ pub(super) fn stories() -> Vec<Story> {
             id: "tooltip",
             name: "Tooltip",
             group: StoryGroup::Display,
-            summary: "Hover hint with optional shortcut, anchored to the trigger. Beak is one outline with the body.",
+            summary: "Hover hint with optional shortcut, anchored to the trigger.",
             shot: (960., 340.),
             render: tooltip,
         },
@@ -607,7 +607,7 @@ fn skeleton(_w: &mut Window, _cx: &mut App) -> AnyElement {
         .into_any_element()
 }
 
-/// Web `TooltipDemo`: a secondary "Label" trigger with the beaked bubble
+/// Web `TooltipDemo`: a secondary "Label" trigger with the frosted bubble
 /// forced open on every side so screenshots (and the Above z-order) can
 /// be checked without a pointer. "Hover me" / "Save" use a live hover tip
 /// anchored to the button, not the cursor.

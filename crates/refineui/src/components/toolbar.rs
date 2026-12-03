@@ -31,9 +31,11 @@ use crate::{
 /// Outer radius of an attached toolbar (`attachedRadius`): Button radius + 4px.
 pub fn toolbar_radius(size: ControlSize) -> f32 {
     match size {
+        ControlSize::XSmall => 10.,
         ControlSize::Small => 12.,
         ControlSize::Medium => 16.,
         ControlSize::Large => 20.,
+        ControlSize::XLarge => 24.,
     }
 }
 

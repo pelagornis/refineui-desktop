@@ -78,15 +78,10 @@
   },
   "tokens": {
     "color": [
-      "backgroundBrandSubtle",
       "backgroundPrimary",
-      "borderFocus",
       "borderSubtle",
       "foregroundBrand",
       "surfaceSunken"
-    ],
-    "radius": [
-      "roundedLarge"
     ],
     "spacing": [
       "sizeXxSmall"
@@ -95,8 +90,7 @@
       "captionMd"
     ],
     "stroke": [
-      "strokeWidthHairline",
-      "strokeWidthThin"
+      "strokeWidthHairline"
     ]
   },
   "keyboard": [

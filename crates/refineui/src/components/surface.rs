@@ -63,8 +63,8 @@ impl Surface {
         px(match kind {
             SurfaceKind::Panel | SurfaceKind::Menu => radius::LARGE,
             SurfaceKind::Sidebar | SurfaceKind::Titlebar | SurfaceKind::Scrim => radius::NONE,
-            SurfaceKind::Popover | SurfaceKind::Toast => radius::X_LARGE,
-            SurfaceKind::Tooltip => radius::MEDIUM,
+            SurfaceKind::Popover | SurfaceKind::Toast => radius::XX_LARGE,
+            SurfaceKind::Tooltip => radius::XX_LARGE,
             SurfaceKind::Hud => 18.,
             SurfaceKind::Sheet => radius::XX_LARGE,
             SurfaceKind::Glass => 20.,

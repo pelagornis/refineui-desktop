@@ -9,7 +9,7 @@ sidebar:
 
 The desktop component library: theme, components, interaction, shell, workspace, platform adapters, motion and (feature `material`) the material glue.
 
-1459 public items in 103 modules. Items in private modules are reached through the re-exports in `lib.rs` (`refineui::prelude::*` for apps). Full signatures: `cargo doc -p refineui --all-features --open`.
+1478 public items in 103 modules. Items in private modules are reached through the re-exports in `lib.rs` (`refineui::prelude::*` for apps). Full signatures: `cargo doc -p refineui --all-features --open`.
 
 
 ## `crate root`
@@ -28,6 +28,7 @@ Source: `crates/refineui/src/lib.rs`
 | `workspace` | mod | **Composition layer** — workspace layout (brief §3, §5 Workspace, §6). |
 | `prelude` | mod | Everything an app usually needs: `use refineui::prelude::*;`. |
 | `init` | fn | Initialise RefineUI: registers bundled fonts, the theme global and the |
+| `rebind_keys` | fn | Re-apply RefineUI key bindings after a host calls `gpui::App::clear_key_bindings`. |
 
 ## `assets`
 
@@ -392,6 +393,9 @@ Source: `crates/refineui/src/components/command.rs`
 | `Command::group` | method | Add a group. |
 | `Command::set_groups` | method | Replace every group (e.g. to refresh shortcut labels) and keep the |
 | `Command::reset` | method | Clear the search query. |
+| `Command::focus_search` | method | Focus the search field (e.g. when opening a floating command window). |
+| `Command::selected_value` | method | Currently highlighted item value, if any. |
+| `Command::query_text` | method | Current search query text. |
 | `Command::size` | method | Size of the search field, rows, icons and list radius (web `size`; |
 | `Command::effective_size` | method | The size this command renders at. |
 | `Command::should_filter` | method | Filter items by the query (web `shouldFilter`, default `true`). |
@@ -402,6 +406,7 @@ Source: `crates/refineui/src/components/command.rs`
 | `Command::empty_text` | method | Empty-state text. |
 | `Command::search` | method | The search field entity (to focus it, read the query…). |
 | `Command::selected` | method | Currently selected item value. |
+| `Command::step` | method | Move the highlight by `delta` rows (↑ / ↓ / tests). |
 | `Command::select` | method | Runs an item: its `on_select`, then `CommandEvent::Select`, then |
 | `CommandDialog` | struct | Web `CommandDialog`: a `Command` inside a `crate::Dialog` whose panel |
 | `CommandDialog::new` | method | Dialog around `command`. |
@@ -544,7 +549,6 @@ Source: `crates/refineui/src/components/floating.rs`
 | `beak_insets` | fn | Extra canvas inset (top, right, bottom, left) so the beak sits in the shape box. |
 | `paint_floating_surface` | fn | Paint the panel + beak as **one** filled and stroked outline. |
 | `floating_surface` | fn | An absolutely positioned layer that paints the floating material (fill + |
-| `floating_gap` | fn | Gap between a trigger and a floating panel: beak height + `sizeXXSmall`. |
 
 ## `components::input`
 
@@ -676,6 +680,10 @@ Source: `crates/refineui/src/components/menu.rs`
 | `Menu::width` | method | Panel width, clamped to [`MENU_MIN_WIDTH`, `MENU_MAX_WIDTH`] (web |
 | `MENU_MIN_WIDTH` | const | Web `ContextMenuSub`: hide 150ms after the pointer leaves. |
 | `MENU_MAX_WIDTH` | const | Maximum panel width (`foundationSize3200` = 320) — wider menus wrap instead. |
+| `popup_state` | fn | Open/closed flag for a `crate::Popover` / `DropdownMenu` keyed by `id`. |
+| `set_popup_open` | fn | Set whether the popover / dropdown with `id` is open (same id as `Popover::new`). |
+| `toggle_popup` | fn | Toggle a popover / dropdown; returns the new open state. |
+| `is_popup_open` | fn | Whether the popover / dropdown with `id` is open. |
 | `DropdownMenu` | struct | A trigger that opens a `Menu` below it. |
 | `DropdownMenu::new` | method | New dropdown. `trigger` is any element (usually a `crate::Button` with `icon_end(ChevronDown)`). |
 | `DropdownMenu::align_end` | method | Align the menu's right edge with the trigger. |
@@ -714,6 +722,7 @@ Source: `crates/refineui/src/components/popover.rs`
 | `PopoverAlign` | enum | Panel alignment against the trigger — web `PopoverAlign`. |
 | `Popover` | struct | Floating panel anchored to a trigger. |
 | `Popover::new` | method | New popover (bottom placement, centered — web defaults). |
+| `Popover::open_state` | method | Drive open/close from an app-owned `Entity`. Safe to update outside paint. |
 | `Popover::title` | method | Optional heading with a close button. |
 | `Popover::placement` | method | Preferred side of the trigger (web `side`). The panel flips when this |
 | `Popover::side_offset` | method | Gap between the trigger and the panel (web `sideOffset`). |
@@ -721,7 +730,7 @@ Source: `crates/refineui/src/components/popover.rs`
 | `Popover::align_end` | method | Align the panel's end edge with the trigger (`align("end")`). |
 | `Popover::force_open` | method | Render the panel open, in flow (for docs / screenshots). |
 | `popover_panel` | fn | The popover panel chrome on its own (for custom anchoring and docs): |
-| `popover_panel_at` | fn | Like `popover_panel`, with an explicit placement and optional beak |
+| `popover_panel_at` | fn | Like `popover_panel`, with an explicit placement (used by docs to show |
 
 ## `components::positioning`
 
@@ -1323,23 +1332,21 @@ Source: `crates/refineui/src/components/tooltip.rs`
 | Item | Kind | Summary |
 | --- | --- | --- |
 | `TOOLTIP_DELAY` | const | Web `Tooltip` hover delay (`delayMs = 120`). |
-| `tooltip_side_offset` | fn | Gap between the trigger and the panel: beak height + `sizeXXSmall`. |
+| `tooltip_side_offset` | fn | Gap between the trigger and the panel — web `spacings.sizeXSmall`. |
 | `tooltip_collision_options` | fn | Collision options used by a live tooltip (`collision_padding` 10, gap |
-| `tooltip_beak_side` | fn | Beak edge that faces the trigger for `placement`. |
 | `place_tooltip` | fn | Place a tooltip panel on `preferred`, centered on the trigger edge, |
 | `Tooltip` | struct | A tooltip attached to a trigger child. |
-| `Tooltip::new` | method | Attach a hover tooltip to a following `Self::child`. |
-| `Tooltip::shortcut` | method | Tooltip with a keyboard shortcut hint, e.g. |
-| `Tooltip::action` | method | Resolve the shortcut from the installed keymap for this action |
-| `Tooltip::placement` | method | Preferred side (web `position`). Defaults to `AnchorSide::Bottom`. |
-| `Tooltip::align` | method | Alignment along the facing edge. Defaults to `AnchorAlign::Center`. |
-| `Tooltip::side_offset` | method | Gap between the trigger and the panel (beak height is already |
-| `Tooltip::delay` | method | Hover delay before the tooltip appears (web default 120ms). |
+| `Tooltip::new` | method | New tooltip wrapping a trigger. |
+| `Tooltip::child` | method | Trigger to wrap. |
+| `Tooltip::shortcut` | method | Optional shortcut label shown next to the text. |
+| `Tooltip::action` | method | Resolve the shortcut from a registered keymap action id. |
+| `Tooltip::placement` | method | Preferred side of the trigger (web `side`). |
+| `Tooltip::align` | method | Alignment along the facing edge (web `align`). |
+| `Tooltip::side_offset` | method | Gap between the trigger and the panel. |
+| `Tooltip::delay` | method | Hover delay before opening. |
 | `Tooltip::open` | method | Force the tooltip open or closed, skipping hover. Used by docs / |
-| `Tooltip::child` | method | The control the tooltip is anchored to. |
 | `Tooltip::bubble` | method | Render a static tooltip bubble (used by docs / screenshots). |
-| `tooltip_with_beak` | fn | A tooltip bubble with its 16×8 beak (2px rounded tip) inset `sizeMedium` |
-| `tooltip_with_beak_aligned` | fn | `tooltip_with_beak` with an explicit beak alignment. |
+| `tooltip_bubble` | fn | Standalone tooltip bubble for docs / materials stories (no beak — web parity). |
 
 ## `components::tree`
 
@@ -1416,6 +1423,7 @@ Source: `crates/refineui/src/interaction/dnd.rs`
 | --- | --- | --- |
 | `DropEdge` | enum | Where a dragged item lands relative to a row / tab. |
 | `drop_edge` | fn | Drop position along a row of `extent` px (height for rows, width for |
+| `drop_edge_band` | fn | Like `drop_edge`, but `edge` is the outer fraction for Before/After |
 | `DockZone` | enum | Where a panel / document dropped on a pane goes. |
 | `dock_zone` | fn | Dock zone for a point `(x, y)` inside a pane of `width × height` |
 | `insertion_index` | fn | Index a dragged item is inserted at in a list of `len` when dropped on |
@@ -1648,8 +1656,10 @@ Source: `crates/refineui/src/shell/activity_bar.rs`
 | `ActivityItem::action` | method | The GPUI action this item mirrors — its shortcut shows in the |
 | `ActivityItem::id` | method | Id. |
 | `ActivityItem::label` | method | Label. |
+| `ActivityItem::with_label` | method | Replace the label (folder rename, custom titles, …). Apps own the |
 | `ActivityItem::icon_name` | method | Icon, for icon and folder items. |
 | `ActivityItem::is_folder` | method | Whether this is a folder. |
+| `ActivityItem::folder_members` | method | Folder members (`None` when this is not a folder). |
 | `ActivityItem::displayed_badge` | method | The badge drawn on the item: its own badge, or for a folder the sum |
 | `ActivityItemState` | struct | State passed to a custom item renderer. |
 | `ActivityBar` | struct | The bar. See the module docs. |
@@ -1676,11 +1686,20 @@ Source: `crates/refineui/src/shell/activity_bar.rs`
 | `ActivityBar::selected` | method | Selected item id. |
 | `ActivityBar::on_select` | method | Activation handler (click, Enter, Space). |
 | `ActivityBar::on_reorder` | method | Enable drag-to-reorder of the main items: `f(from, to)` with |
+| `ActivityBar::on_nest` | method | Drag main item `from` onto main item `onto` (middle of the tile → |
+| `ActivityBar::on_extract` | method | Drag a folder child out: `id` lands at main `target` with `edge`. |
+| `ActivityBar::on_host_drop` | method | Accept `ActivityHostDrag` from outside the bar (e.g. sidebar tabs) |
+| `ActivityBar::on_context` | method | Right-click / context on an item. |
 | `ActivityBar::render_item` | method | Draw every item face yourself (the bar keeps the plate, hit-testing, |
 | `ActivityBar::fill` | method | Fill the parent's cross size (default) or hug the content. |
 | `CORNER_BADGE_OVERHANG` | const | Most a corner count badge may overhang its icon box (into the bar's own |
 | `badge_offset` | fn | Corner-badge offset `(top, right)` from the icon box's top-right corner |
 | `ActivityDrag` | struct | Payload of an activity-item drag. |
+| `ActivityDrag::id` | method | Item id being dragged. |
+| `ActivityDrag::is_main` | method | `true` when the drag started on a top-level main item (not a folder child). |
+| `ActivityDrag::label` | method | Display label (for removal toasts / previews). |
+| `ActivityHostDrag` | struct | Drag payload from outside the activity bar (browser tabs, files, …). |
+| `ActivityHostDrag::new` | method | Host drag with `id` and preview `label`. |
 
 ## `shell::app_shell`
 

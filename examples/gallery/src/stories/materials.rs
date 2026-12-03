@@ -569,11 +569,7 @@ fn components_story(window: &mut Window, cx: &mut App) -> AnyElement {
         .child(at(
             20.,
             356.,
-            div().child(tooltip_with_beak(
-                "Tooltip on the thin material",
-                BeakSide::Top,
-                cx,
-            )),
+            div().child(Tooltip::bubble("Tooltip on the thin material", cx)),
         ))
         .child(at(20., 420., div().child(toast)))
         .child(at(300., 290., div().child(popover)))

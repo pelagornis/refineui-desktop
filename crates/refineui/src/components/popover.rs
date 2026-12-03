@@ -9,7 +9,6 @@ use gpui::{
 
 use refineui_foundation::{radius, spacing, stroke, typography::role};
 
-use crate::components::floating::{Beak, BeakAlign, BeakSide, floating_gap};
 use crate::components::positioning::{
     AnchorAlign, AnchorSide, CollisionOptions, PlacementRect, PlacementViewport, place_anchored,
 };
@@ -114,10 +113,8 @@ impl Popover {
 }
 
 /// The popover panel chrome on its own (for custom anchoring and docs):
-/// web `FloatingSurface` — one frosted outline (panel + 24×12 beak with a
-/// 4px rounded tip) stroked with a hairline `borderDefault`, `roundedXXLarge`,
-/// floating elevation. `align` places the beak like the web (start inset 34,
-/// end inset 30, or centered).
+/// frosted rounded panel with a hairline `borderDefault`, `roundedXXLarge`,
+/// surface elevation — web `PopOver` (no beak/arrow).
 pub fn popover_panel(
     title: Option<SharedString>,
     body: AnyElement,
@@ -125,16 +122,8 @@ pub fn popover_panel(
     align: PopoverAlign,
     cx: &App,
 ) -> gpui::Stateful<gpui::Div> {
-    popover_panel_at(title, body, close, align, AnchorSide::Bottom, None, cx)
-}
-
-fn beak_side_for(placement: AnchorSide) -> BeakSide {
-    match placement {
-        AnchorSide::Bottom => BeakSide::Top,
-        AnchorSide::Top => BeakSide::Bottom,
-        AnchorSide::Right => BeakSide::Left,
-        AnchorSide::Left => BeakSide::Right,
-    }
+    let _ = align;
+    popover_panel_at(title, body, close, AnchorSide::Bottom, cx)
 }
 
 fn anchor_align(align: PopoverAlign) -> AnchorAlign {
@@ -145,40 +134,28 @@ fn anchor_align(align: PopoverAlign) -> AnchorAlign {
     }
 }
 
-/// Like [`popover_panel`], with an explicit placement and optional beak
-/// center (distance along the facing edge, aimed at the trigger midpoint).
+/// Like [`popover_panel`], with an explicit placement (used by docs to show
+/// each side without a live trigger).
 pub fn popover_panel_at(
     title: Option<SharedString>,
     body: AnyElement,
     close: Option<Rc<dyn Fn(&mut App)>>,
-    align: PopoverAlign,
     placement: AnchorSide,
-    beak_center: Option<f32>,
     cx: &App,
 ) -> gpui::Stateful<gpui::Div> {
+    let _ = placement;
     use refineui_foundation::size::component::POPOVER_PANEL_WIDTH;
     let theme = cx.theme();
     let c = theme.colors;
     let fill = theme.floating_fill();
-    let beak_align = match align {
-        PopoverAlign::Start => BeakAlign::Start,
-        PopoverAlign::Center => BeakAlign::Center,
-        PopoverAlign::End => BeakAlign::End,
-    };
-    let beak = Beak::popover(beak_side_for(placement), beak_align);
-    let beak = match beak_center {
-        Some(c) => beak.with_center(c),
-        None => beak,
-    };
-    // One closed outline (panel + beak). Materials fuse live blur across the
-    // combined shape (web FloatingSurface mask + backdrop-filter).
+    // Web PopOver: frosted rounded plate, no beak.
     let (chrome_layers, shadows) = crate::components::floating::floating_chrome(
         crate::SurfaceKind::Popover,
         radius::XX_LARGE,
-        Some(beak),
+        None,
         fill,
         c.border_default,
-        theme.shadow(Elevation::FLOATING),
+        theme.shadow(Elevation::SURFACE),
         cx,
     );
     div()
@@ -257,10 +234,8 @@ impl RenderOnce for Popover {
         let inline = self.inline_open;
         let align = self.align;
         let preferred = self.placement;
-        let default_gap = f32::from(floating_gap(
-            refineui_foundation::size::component::POPOVER_BEAK_HEIGHT,
-        ));
-        let gap_px = self.side_offset.unwrap_or(default_gap);
+        // Web PopOver gap is `spacings.sizeXSmall`.
+        let gap_px = self.side_offset.unwrap_or(spacing::X_SMALL);
         let gap = px(gap_px);
         let opts = CollisionOptions::new()
             .collision_padding(8.)
@@ -281,11 +256,10 @@ impl RenderOnce for Popover {
                 _ => None,
             }
         };
-        // Window-absolute top-left like Tooltip — relative offset-from-trigger
-        // bottom drifts for Left/Right placements and misaims the beak.
+        // Window-absolute top-left like Tooltip.
         let measured = placed.is_some();
-        let (pos, resolved_side, beak_center) = match (placed, measure.read(cx).container) {
-            (Some(l), _) => (point(px(l.x), px(l.y)), l.side, Some(l.beak_center)),
+        let (pos, resolved_side) = match (placed, measure.read(cx).container) {
+            (Some(l), _) => (point(px(l.x), px(l.y)), l.side),
             (None, Some(t)) => {
                 let pos = match preferred {
                     AnchorSide::Bottom => point(t.origin.x, t.bottom() + gap),
@@ -293,9 +267,9 @@ impl RenderOnce for Popover {
                     AnchorSide::Right => point(t.right() + gap, t.origin.y),
                     AnchorSide::Left => point(t.origin.x - gap, t.origin.y),
                 };
-                (pos, preferred, None)
+                (pos, preferred)
             }
-            _ => (point(px(0.), px(0.)), preferred, None),
+            _ => (point(px(0.), px(0.)), preferred),
         };
         let slide_pt = match resolved_side {
             AnchorSide::Bottom => point(px(0.), px(slide_amt)),
@@ -330,9 +304,7 @@ impl RenderOnce for Popover {
                     body,
                     // Web `PopOver` has no dismiss button; a titled panel gets one.
                     self.title.is_some().then(|| close.clone()),
-                    align,
                     resolved_side,
-                    beak_center,
                     cx,
                 )
                 .child(probe(&measure, Some(0)));

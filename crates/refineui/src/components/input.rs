@@ -1397,20 +1397,22 @@ pub(crate) struct SearchShell {
 
 /// SearchField metrics for `size` at `density`: a fixed-height row (no block
 /// padding), so web Comfortable is 36 / 44 / 52 tall, 12 / 16 / 20 inline
-/// padding, `roundedLarge / XLarge / XXLarge`, and a 20 / 24 / 28 search glyph.
+/// padding, `roundedLarge / XLarge / XXLarge`, and a 16 / 20 / 24 / 28 search glyph
+/// across `xs`–`xl`.
 ///
 /// Density-independent on purpose (web parity): a compact density used to
-/// shrink the row to 24 / 28 / 32 with a 16px glyph, which no longer matched
-/// the web SearchField. Pick `ControlSize::Small` for a tighter field.
+/// shrink the row with a 16px glyph, which no longer matched the web
+/// SearchField. Pick `ControlSize::Small` (or `XSmall`) for a tighter field.
 pub(crate) fn search_shell(
     _density: refineui_foundation::size::Density,
     size: ControlSize,
 ) -> SearchShell {
     let m = refineui_foundation::size::Density::Comfortable.field(size);
     let icon = match size {
+        ControlSize::XSmall => refineui_foundation::size::icon::X_SMALL,
         ControlSize::Small => refineui_foundation::size::icon::SMALL,
         ControlSize::Medium => refineui_foundation::size::icon::MEDIUM,
-        ControlSize::Large => refineui_foundation::size::icon::LARGE,
+        ControlSize::Large | ControlSize::XLarge => refineui_foundation::size::icon::LARGE,
     };
     SearchShell {
         height: m.height,
@@ -1454,9 +1456,11 @@ mod search_shell_tests {
     fn search_field_matches_web_sizes() {
         assert_eq!(SEARCH_DEFAULT_SIZE, ControlSize::Medium);
         let rows = [
+            (ControlSize::XSmall, 32., 8., 6., 16.),
             (ControlSize::Small, 36., 10., 8., 20.),
             (ControlSize::Medium, 44., 16., 12., 24.),
             (ControlSize::Large, 52., 20., 16., 28.),
+            (ControlSize::XLarge, 60., 24., 16., 28.),
         ];
         for density in Density::ALL {
             for (size, h, px_, r, icon) in rows {

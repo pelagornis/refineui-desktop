@@ -610,7 +610,10 @@ impl ActivityBar {
     }
 
     /// Right-click / context on an item.
-    pub fn on_context(mut self, f: impl Fn(&SharedString, &mut Window, &mut App) + 'static) -> Self {
+    pub fn on_context(
+        mut self,
+        f: impl Fn(&SharedString, &mut Window, &mut App) + 'static,
+    ) -> Self {
         self.on_context = Some(Rc::new(f));
         self
     }
@@ -1454,11 +1457,7 @@ fn tile(item: ActivityItem, role: Role, t: &Ctx, window: &mut Window, cx: &mut A
                 .when(role == Role::Child, |d| d.w_full())
         })
         .when(horizontal, |d| d.h_full().items_center())
-        .children(
-            drop_line
-                .filter(|e| *e == DropEdge::Before)
-                .map(drop_mark),
-        )
+        .children(drop_line.filter(|e| *e == DropEdge::Before).map(drop_mark))
         .children(indicator)
         .children(unread)
         .child(
@@ -1466,11 +1465,7 @@ fn tile(item: ActivityItem, role: Role, t: &Ctx, window: &mut Window, cx: &mut A
                 .relative()
                 .when(!horizontal && beside, |d| d.w_full())
                 .child(tile_el)
-                .children(
-                    drop_line
-                        .filter(|e| *e == DropEdge::Inside)
-                        .map(drop_mark),
-                ),
+                .children(drop_line.filter(|e| *e == DropEdge::Inside).map(drop_mark)),
         )
         .children(
             drop_line
@@ -1669,18 +1664,14 @@ impl RenderOnce for ActivityBar {
                 _ => None,
             })
             .collect();
-        let folders = window.use_keyed_state(
-            child_id(&self.id, "folders"),
-            cx,
-            |_, _| HashSet::<SharedString>::new(),
-        );
+        let folders = window.use_keyed_state(child_id(&self.id, "folders"), cx, |_, _| {
+            HashSet::<SharedString>::new()
+        });
         // Ids already offered `default_open` — so a later click-to-close sticks.
         // New folder ids (nest create) are not here yet and get opened once.
-        let seeded = window.use_keyed_state(
-            child_id(&self.id, "folder-seeded"),
-            cx,
-            |_, _| HashSet::<SharedString>::new(),
-        );
+        let seeded = window.use_keyed_state(child_id(&self.id, "folder-seeded"), cx, |_, _| {
+            HashSet::<SharedString>::new()
+        });
         {
             let fresh: Vec<SharedString> = defaults
                 .into_iter()
