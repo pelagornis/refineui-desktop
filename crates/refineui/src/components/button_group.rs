@@ -3,24 +3,20 @@
 //! `attached` (default) wraps the buttons in one tube outline — the same
 //! track as SegmentedControl: `gap-xxx-small` (2px), thin `borderDefault`,
 //! `backgroundBrandSubtle`, `p-xxx-small` (2px) and an outer radius of Button
-//! radius + padding (10 / 14 / 18px) so the corners stay concentric.
+//! radius + padding so the corners stay concentric.
 //! `attached(false)` only spaces the buttons (`gap-xx-small`, 4px).
 //! `size` / `variant` cascade to every Button that does not set its own.
 
 use gpui::{App, IntoElement, ParentElement, RenderOnce, Styled, Window, div, prelude::*, px};
+use refineui_foundation::size::Density;
 use refineui_foundation::{spacing, stroke};
 
 use crate::{ActiveTheme, Axis, Button, ButtonVariant, ControlSize};
 
-/// Outer tube radius for a size (`attachedRadius`): Button radius + 2px padding.
+/// Outer tube radius for a size (`attachedRadius`): Comfortable Button radius
+/// + `xxx-small` padding (matches [`group_tube`]).
 pub fn button_group_radius(size: ControlSize) -> f32 {
-    match size {
-        ControlSize::XSmall => 8.,
-        ControlSize::Small => 10.,
-        ControlSize::Medium => 14.,
-        ControlSize::Large => 18.,
-        ControlSize::XLarge => 22.,
-    }
+    Density::Comfortable.button(size).radius + spacing::XXX_SMALL
 }
 
 /// A row (or column) of related buttons.

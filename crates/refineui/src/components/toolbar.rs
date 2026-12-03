@@ -3,11 +3,10 @@
 //! `role="toolbar"` row of Buttons, ToggleButtons, groups and dividers:
 //! `gap-small` (8px). `attached` puts it on a raised surface — hairline
 //! `borderSubtle`, `backgroundSurface`, `p-xx-small` (4px), `shadow4`, and
-//! an outer radius of Button radius + padding (12 / 16 / 20px). `size`
-//! cascades to every Button / ToggleButton inside that does not set its own.
-//! Groups use the [`crate::ButtonGroup`] tube; dividers are 1×16px
-//! `borderDefault`. Arrow keys (Left / Right, or Up / Down when vertical)
-//! move focus between items.
+//! an outer radius of Button radius + padding. `size` cascades to every
+//! Button / ToggleButton inside that does not set its own. Groups use the
+//! [`crate::ButtonGroup`] tube; dividers are 1×16px `borderDefault`. Arrow
+//! keys (Left / Right, or Up / Down when vertical) move focus between items.
 //!
 //! **Overflow** (desktop, `.overflow(true)`, horizontal): items are
 //! measured; those that no longer fit move, in order from the end, into a
@@ -19,6 +18,7 @@ use gpui::{
     AnyElement, App, ElementId, IntoElement, KeyDownEvent, ParentElement, RenderOnce, SharedString,
     Styled, Window, div, prelude::*, px,
 };
+use refineui_foundation::size::Density;
 use refineui_foundation::{spacing, stroke};
 
 use crate::components::button_group::group_tube;
@@ -28,15 +28,10 @@ use crate::{
     ToggleButton,
 };
 
-/// Outer radius of an attached toolbar (`attachedRadius`): Button radius + 4px.
+/// Outer radius of an attached toolbar (`attachedRadius`): Comfortable Button
+/// radius + `xx-small` padding.
 pub fn toolbar_radius(size: ControlSize) -> f32 {
-    match size {
-        ControlSize::XSmall => 10.,
-        ControlSize::Small => 12.,
-        ControlSize::Medium => 16.,
-        ControlSize::Large => 20.,
-        ControlSize::XLarge => 24.,
-    }
+    Density::Comfortable.button(size).radius + spacing::XX_SMALL
 }
 
 enum GroupItem {
