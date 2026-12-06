@@ -226,9 +226,12 @@ impl Element for Anchored {
         window: &mut Window,
         cx: &mut App,
     ) {
-        for child in &mut self.children {
-            child.paint(window, cx);
-        }
+        // RefineUI patch: anchored content is a floating layer (popovers, menus, dialogs).
+        window.paint_floating(|window| {
+            for child in &mut self.children {
+                child.paint(window, cx);
+            }
+        });
     }
 }
 

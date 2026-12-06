@@ -661,6 +661,15 @@ pub struct ElementContext {
     text_style_stack: Vec<TextStyleRefinement>,
 }
 
+/// RefineUI patch: painted bounds of one floating layer (see [`Window::paint_floating`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FloatingRect {
+    /// Union of the layer's painted primitives (shadows excluded), window coordinates.
+    pub bounds: Bounds<Pixels>,
+    /// Corner radius of the layer's main surface when it fills the bounds, else zero.
+    pub corner_radius: Pixels,
+}
+
 pub(crate) struct DeferredDraw {
     current_view: EntityId,
     priority: usize,
@@ -687,6 +696,8 @@ pub(crate) struct Frame {
     pub(crate) input_handlers: Vec<Option<PlatformInputHandler>>,
     pub(crate) tooltip_requests: Vec<Option<TooltipRequest>>,
     pub(crate) cursor_styles: Vec<CursorStyleRequest>,
+    /// RefineUI patch: painted bounds of floating layers (anchored, deferred, tooltip, prompt).
+    pub(crate) floating: Vec<FloatingRect>,
     #[cfg(any(test, feature = "test-support"))]
     pub(crate) debug_bounds: FxHashMap<String, Bounds<Pixels>>,
     #[cfg(any(feature = "inspector", debug_assertions))]
@@ -709,6 +720,7 @@ pub(crate) struct PrepaintStateIndex {
 #[derive(Clone, Default)]
 pub(crate) struct PaintIndex {
     scene_index: usize,
+    floating_index: usize,
     mouse_listeners_index: usize,
     input_handlers_index: usize,
     cursor_styles_index: usize,
@@ -733,6 +745,7 @@ impl Frame {
             input_handlers: Vec::new(),
             tooltip_requests: Vec::new(),
             cursor_styles: Vec::new(),
+            floating: Vec::new(),
 
             #[cfg(any(test, feature = "test-support"))]
             debug_bounds: FxHashMap::default(),
@@ -755,6 +768,7 @@ impl Frame {
         self.input_handlers.clear();
         self.tooltip_requests.clear();
         self.cursor_styles.clear();
+        self.floating.clear();
         self.hitboxes.clear();
         self.window_control_hitboxes.clear();
         self.deferred_draws.clear();
@@ -1278,9 +1292,12 @@ impl Window {
     }
 }
 
+/// Result of [`Window::dispatch_event`] (RefineUI patch: public so hosts can inject events).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct DispatchEventResult {
+pub struct DispatchEventResult {
+    /// Whether the event kept propagating.
     pub propagate: bool,
+    /// Whether a listener prevented the default action.
     pub default_prevented: bool,
 }
 
@@ -2083,11 +2100,11 @@ impl Window {
         self.paint_deferred_draws(&sorted_deferred_draws, cx);
 
         if let Some(mut prompt_element) = prompt_element {
-            prompt_element.paint(self, cx);
+            self.paint_floating(|w| prompt_element.paint(w, cx));
         } else if let Some(mut drag_element) = active_drag_element {
-            drag_element.paint(self, cx);
+            self.paint_floating(|w| drag_element.paint(w, cx));
         } else if let Some(mut tooltip_element) = tooltip_element {
-            tooltip_element.paint(self, cx);
+            self.paint_floating(|w| tooltip_element.paint(w, cx));
         }
 
         #[cfg(any(feature = "inspector", debug_assertions))]
@@ -2215,7 +2232,7 @@ impl Window {
             let paint_start = self.paint_index();
             if let Some(element) = deferred_draw.element.as_mut() {
                 self.with_rendered_view(deferred_draw.current_view, |window| {
-                    element.paint(window, cx);
+                    window.paint_floating(|window| element.paint(window, cx));
                 })
             } else {
                 self.reuse_paint(deferred_draw.paint_range.clone());
@@ -2290,6 +2307,7 @@ impl Window {
     pub(crate) fn paint_index(&self) -> PaintIndex {
         PaintIndex {
             scene_index: self.next_frame.scene.len(),
+            floating_index: self.next_frame.floating.len(),
             mouse_listeners_index: self.next_frame.mouse_listeners.len(),
             input_handlers_index: self.next_frame.input_handlers.len(),
             cursor_styles_index: self.next_frame.cursor_styles.len(),
@@ -2299,7 +2317,61 @@ impl Window {
         }
     }
 
+    /// RefineUI patch: paint `f` as a floating layer. The union of what it paints (shadows
+    /// excluded) is recorded so hosts that composite native views above the GPUI surface
+    /// (e.g. an embedded browser page) can let these layers show through. Read the result
+    /// of the last presented frame with [`Window::floating_rects`].
+    pub fn paint_floating<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
+        let start = self.next_frame.scene.len();
+        let r = f(self);
+        let scale = self.scale_factor();
+        let mut union: Option<Bounds<ScaledPixels>> = None;
+        let mut best: (f32, f32) = (0., 0.); // (area, radius) of the largest quad
+        for op in &self.next_frame.scene.paint_operations[start..] {
+            let crate::scene::PaintOperation::Primitive(p) = op else { continue };
+            if matches!(p, crate::scene::Primitive::Shadow(_) | crate::scene::Primitive::BackdropBlur(_)) {
+                continue;
+            }
+            let b = p.bounds().intersect(&p.content_mask().bounds);
+            if b.is_empty() {
+                continue;
+            }
+            if let crate::scene::Primitive::Quad(q) = p {
+                let area = b.size.width.0 * b.size.height.0;
+                if area > best.0 {
+                    best = (area, q.corner_radii.top_left.0);
+                }
+            }
+            union = Some(match union { Some(u) => u.union(&b), None => b });
+        }
+        if let Some(u) = union {
+            let area = u.size.width.0 * u.size.height.0;
+            let radius = if area > 0. && best.0 >= area * 0.85 { best.1 } else { 0. };
+            self.next_frame.floating.push(FloatingRect {
+                bounds: Bounds::new(
+                    point(px(u.origin.x.0 / scale), px(u.origin.y.0 / scale)),
+                    size(px(u.size.width.0 / scale), px(u.size.height.0 / scale)),
+                ),
+                corner_radius: px(radius / scale),
+            });
+        }
+        r
+    }
+
+    /// RefineUI patch: record an app-drawn floating region for this frame (see [`Window::paint_floating`]).
+    pub fn insert_floating(&mut self, bounds: Bounds<Pixels>, corner_radius: Pixels) {
+        self.next_frame.floating.push(FloatingRect { bounds, corner_radius });
+    }
+
+    /// RefineUI patch: floating layers of the last presented frame, in window coordinates.
+    pub fn floating_rects(&self) -> &[FloatingRect] {
+        &self.rendered_frame.floating
+    }
+
     pub(crate) fn reuse_paint(&mut self, range: Range<PaintIndex>) {
+        self.next_frame.floating.extend_from_slice(
+            &self.rendered_frame.floating[range.start.floating_index..range.end.floating_index],
+        );
         self.next_frame.cursor_styles.extend(
             self.rendered_frame.cursor_styles
                 [range.start.cursor_styles_index..range.end.cursor_styles_index]
