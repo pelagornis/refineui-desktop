@@ -368,7 +368,7 @@ impl Titlebar {
 
     /// Room kept on each side of the centred title (default 240px). Small
     /// windows (floating panels) pass less so the title still shows.
-    pub(crate) fn title_inset(mut self, inset: f32) -> Self {
+    pub fn title_inset(mut self, inset: f32) -> Self {
         self.title_inset = inset;
         self
     }

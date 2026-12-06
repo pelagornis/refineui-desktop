@@ -102,6 +102,9 @@ pub enum InputAppearance {
     Outline,
     /// Borderless `backgroundSurfaceHover` plate (web `SearchField`).
     Filled,
+    /// No plate, border, halo or padding: just the editable text, for fields that sit inside
+    /// a surface the host draws (chat composer, inline rename).
+    Plain,
 }
 
 /// Editable text field: single line (web `Input` / `SearchField`) or
@@ -1158,9 +1161,12 @@ impl Render for TextInput {
         let focused = self.focus_handle.is_focused(window);
         let m = theme.field_metrics(self.size);
         let filled = self.appearance == InputAppearance::Filled;
+        let plain = self.appearance == InputAppearance::Plain;
         let hovered = self.hovered && !self.disabled;
         // refineui.css: Input / Textarea border + 0.5px focus halo; SearchField plate.
-        let (border, halo, bg) = if filled {
+        let (border, halo, bg) = if plain {
+            (gpui::transparent_black(), None, gpui::transparent_black())
+        } else if filled {
             let bg = if self.disabled {
                 c.background_surface_disabled
             } else if hovered && !focused {
@@ -1279,12 +1285,13 @@ impl Render for TextInput {
                     .px(px(m.padding_x))
                     .py(px(m.padding_y))
             })
-            .when(multiline, |d| {
+            .when(multiline && !plain, |d| {
                 d.items_start()
                     .min_h(px(refineui_foundation::size::component::TEXTAREA_MIN))
                     .px(px(refineui_foundation::spacing::X_SMALL))
                     .py(px(refineui_foundation::spacing::MEDIUM))
             })
+            .when(multiline && plain, |d| d.items_start())
             .gap(px(refineui_foundation::spacing::X_SMALL))
             .w_full()
             .rounded(radius)
