@@ -2325,15 +2325,16 @@ impl Window {
         let start = self.next_frame.scene.len();
         let r = f(self);
         let scale = self.scale_factor();
-        // The layer's silhouette is its background quads (text, icons and images lie inside
-        // them; sprites' padded bounds would otherwise leak a square corner). Fallback: every
-        // primitive, square.
+        // The layer's silhouette is its background quads *and* backdrop-blur plates (frosted
+        // Menu / Popover surfaces are often a blur with no opaque fill). Text/icon sprites
+        // are ignored so their padded bounds cannot square off the corners. Shadows stay out
+        // so they do not punch a hole larger than the plate. Fallback: every other primitive, square.
         let mut quads: Option<Bounds<ScaledPixels>> = None;
         let mut any: Option<Bounds<ScaledPixels>> = None;
         let mut main: Option<(f32, Bounds<ScaledPixels>, Corners<ScaledPixels>)> = None;
         for op in &self.next_frame.scene.paint_operations[start..] {
             let crate::scene::PaintOperation::Primitive(p) = op else { continue };
-            if matches!(p, crate::scene::Primitive::Shadow(_) | crate::scene::Primitive::BackdropBlur(_)) {
+            if matches!(p, crate::scene::Primitive::Shadow(_)) {
                 continue;
             }
             let b = p.bounds().intersect(&p.content_mask().bounds);
@@ -2341,14 +2342,16 @@ impl Window {
                 continue;
             }
             any = Some(match any { Some(u) => u.union(&b), None => b });
-            if let crate::scene::Primitive::Quad(q) = p {
-                if q.background.is_transparent() {
-                    continue;
-                }
+            let surface = match p {
+                crate::scene::Primitive::Quad(q) if !q.background.is_transparent() => Some(q.corner_radii),
+                crate::scene::Primitive::BackdropBlur(bl) => Some(bl.corner_radii),
+                _ => None,
+            };
+            if let Some(radii) = surface {
                 quads = Some(match quads { Some(u) => u.union(&b), None => b });
                 let area = b.size.width.0 * b.size.height.0;
                 if main.as_ref().is_none_or(|m| area > m.0) {
-                    main = Some((area, b, q.corner_radii));
+                    main = Some((area, b, radii));
                 }
             }
         }
