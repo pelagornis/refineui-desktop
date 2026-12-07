@@ -36,6 +36,9 @@ pub enum MenuEntry {
     Separator,
     /// Row that opens a nested panel on hover (web `ContextMenuSub`).
     Submenu(MenuItem, Box<Menu>),
+    /// App-drawn, non-interactive row (section header, profile card…). Receives the window so
+    /// it can use keyed state; it does not take part in the sliding hover plate.
+    Custom(Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>),
 }
 
 /// Clickable menu row.
@@ -50,6 +53,8 @@ pub struct MenuItem {
     danger: bool,
     handler: Option<MenuHandler>,
     action: Option<SharedString>,
+    leading: Option<Rc<dyn Fn(&App) -> AnyElement>>,
+    trailing_icon: Option<IconName>,
 }
 
 impl MenuItem {
@@ -65,7 +70,21 @@ impl MenuItem {
             danger: false,
             handler: None,
             action: None,
+            leading: None,
+            trailing_icon: None,
         }
+    }
+
+    /// Custom leading element in the icon column (e.g. a profile avatar). Replaces the icon / check.
+    pub fn leading(mut self, f: impl Fn(&App) -> AnyElement + 'static) -> Self {
+        self.leading = Some(Rc::new(f));
+        self
+    }
+
+    /// Icon at the trailing edge, after the shortcut (e.g. a ✓ for the current choice).
+    pub fn trailing_icon(mut self, icon: IconName) -> Self {
+        self.trailing_icon = Some(icon);
+        self
     }
 
     /// Run a GPUI action by name (`"workspace::Save"`, built from GPUI's
@@ -165,6 +184,12 @@ impl Menu {
         self
     }
 
+    /// Add an app-drawn, non-interactive row (see [`MenuEntry::Custom`]).
+    pub fn custom(mut self, f: impl Fn(&mut Window, &mut App) -> AnyElement + 'static) -> Self {
+        self.entries.push(MenuEntry::Custom(Rc::new(f)));
+        self
+    }
+
     /// Add a group label.
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
         self.entries.push(MenuEntry::Label(label.into()));
@@ -201,6 +226,12 @@ impl Menu {
     pub(crate) fn on_dismiss(mut self, f: MenuHandler) -> Self {
         self.on_dismiss = Some(f);
         self
+    }
+
+    /// Called after any item runs (use when the menu is shown by an app-owned popup, e.g.
+    /// [`crate::Popover::bare`], to close it).
+    pub fn on_close(self, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_dismiss(Rc::new(f))
     }
 
     pub(crate) fn id(&self) -> &ElementId {
@@ -257,6 +288,7 @@ fn menu_row(
     item: &MenuItem,
     parts: RowParts,
     trailing_chevron: bool,
+    cx: &App,
 ) -> gpui::Stateful<gpui::Div> {
     let RowParts {
         bg,
@@ -280,7 +312,10 @@ fn menu_row(
                 .rounded(px(radius::LARGE * scale))
                 .bg(bg),
         )
-        .when(item.checked || item.icon.is_some(), |d| {
+        .when(item.leading.is_some(), |d| {
+            d.when_some(item.leading.clone(), |d, f| d.child(div().flex_none().flex().items_center().justify_center().child(f(cx))))
+        })
+        .when(item.leading.is_none() && (item.checked || item.icon.is_some()), |d| {
             d.child(
                 div()
                     .flex_none()
@@ -333,6 +368,9 @@ fn menu_row(
                     .text_color(sub_fg)
                     .child(s),
             )
+        })
+        .when_some(item.trailing_icon, |d, icon| {
+            d.child(Icon::new(icon).size(IconSize::XSmall).color(fg))
         })
         .when(trailing_chevron, |d| {
             d.child(
@@ -393,6 +431,7 @@ impl RenderOnce for Menu {
                             .py(px(spacing::XXX_SMALL))
                             .child(div().w_full().h(px(stroke::THIN)).bg(c.border_default))
                             .into_any_element(),
+                        MenuEntry::Custom(f) => f(window, cx),
                         MenuEntry::Label(l) => div()
                             .px(px(spacing::X_SMALL))
                             .py(px(spacing::XXX_SMALL))
@@ -456,6 +495,7 @@ impl RenderOnce for Menu {
                                     inset: theme.row_inset(),
                                 },
                                 false,
+                                cx,
                             )
                             .child(probe(&host, Some(ix)))
                             .when(!disabled, |d| {
@@ -526,6 +566,7 @@ impl RenderOnce for Menu {
                                     inset: theme.row_inset(),
                                 },
                                 true,
+                                cx,
                             )
                             .child(probe(&row_probe, None))
                             .child(probe(&host, Some(ix)))

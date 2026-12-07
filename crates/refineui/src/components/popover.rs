@@ -47,6 +47,8 @@ pub struct Popover {
     /// paint — [`crate::set_popup_open`] / [`crate::is_popup_open`] need
     /// `Window::current_view` and panic from poll / action handlers.
     open_state: Option<Entity<bool>>,
+    /// Content draws its own surface (a [`crate::Menu`]): no panel chrome / padding around it.
+    bare: bool,
 }
 
 impl Popover {
@@ -66,7 +68,15 @@ impl Popover {
             side_offset: None,
             inline_open: false,
             open_state: None,
+            bare: false,
         }
+    }
+
+    /// The content brings its own surface (e.g. a [`crate::Menu`] with its frosted plate): the
+    /// popover only positions, fades and dismisses it — no second panel around it.
+    pub fn bare(mut self) -> Self {
+        self.bare = true;
+        self
     }
 
     /// Drive open/close from an app-owned [`Entity`]. Safe to update outside paint.
@@ -299,14 +309,18 @@ impl RenderOnce for Popover {
             )
             .when(p.mounted, |d| {
                 let body = (self.content)(close.clone(), window, cx);
-                let panel = popover_panel_at(
-                    self.title.clone(),
-                    body,
-                    // Web `PopOver` has no dismiss button; a titled panel gets one.
-                    self.title.is_some().then(|| close.clone()),
-                    resolved_side,
-                    cx,
-                )
+                let panel = if self.bare {
+                    div().id("refineui-popover-bare").occlude().relative().child(body)
+                } else {
+                    popover_panel_at(
+                        self.title.clone(),
+                        body,
+                        // Web `PopOver` has no dismiss button; a titled panel gets one.
+                        self.title.is_some().then(|| close.clone()),
+                        resolved_side,
+                        cx,
+                    )
+                }
                 .child(probe(&measure, Some(0)));
                 if inline {
                     d.child(
