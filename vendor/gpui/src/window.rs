@@ -666,8 +666,8 @@ pub struct ElementContext {
 pub struct FloatingRect {
     /// Union of the layer's painted primitives (shadows excluded), window coordinates.
     pub bounds: Bounds<Pixels>,
-    /// Corner radius of the layer's main surface when it fills the bounds, else zero.
-    pub corner_radius: Pixels,
+    /// Corner radii of the layer's main surface, per corner (zero where it is not the corner).
+    pub corner_radii: Corners<Pixels>,
 }
 
 pub(crate) struct DeferredDraw {
@@ -2325,8 +2325,12 @@ impl Window {
         let start = self.next_frame.scene.len();
         let r = f(self);
         let scale = self.scale_factor();
-        let mut union: Option<Bounds<ScaledPixels>> = None;
-        let mut best: (f32, f32) = (0., 0.); // (area, radius) of the largest quad
+        // The layer's silhouette is its background quads (text, icons and images lie inside
+        // them; sprites' padded bounds would otherwise leak a square corner). Fallback: every
+        // primitive, square.
+        let mut quads: Option<Bounds<ScaledPixels>> = None;
+        let mut any: Option<Bounds<ScaledPixels>> = None;
+        let mut main: Option<(f32, Bounds<ScaledPixels>, Corners<ScaledPixels>)> = None;
         for op in &self.next_frame.scene.paint_operations[start..] {
             let crate::scene::PaintOperation::Primitive(p) = op else { continue };
             if matches!(p, crate::scene::Primitive::Shadow(_) | crate::scene::Primitive::BackdropBlur(_)) {
@@ -2336,31 +2340,43 @@ impl Window {
             if b.is_empty() {
                 continue;
             }
+            any = Some(match any { Some(u) => u.union(&b), None => b });
             if let crate::scene::Primitive::Quad(q) = p {
+                if q.background.is_transparent() {
+                    continue;
+                }
+                quads = Some(match quads { Some(u) => u.union(&b), None => b });
                 let area = b.size.width.0 * b.size.height.0;
-                if area > best.0 {
-                    best = (area, q.corner_radii.top_left.0);
+                if main.as_ref().is_none_or(|m| area > m.0) {
+                    main = Some((area, b, q.corner_radii));
                 }
             }
-            union = Some(match union { Some(u) => u.union(&b), None => b });
         }
-        if let Some(u) = union {
-            let area = u.size.width.0 * u.size.height.0;
-            let radius = if area > 0. && best.0 >= area * 0.85 { best.1 } else { 0. };
-            self.next_frame.floating.push(FloatingRect {
-                bounds: Bounds::new(
-                    point(px(u.origin.x.0 / scale), px(u.origin.y.0 / scale)),
-                    size(px(u.size.width.0 / scale), px(u.size.height.0 / scale)),
-                ),
-                corner_radius: px(radius / scale),
-            });
-        }
+        let (u, radii) = match (quads, main) {
+            (Some(u), Some((_, mb, mr))) => {
+                // A corner keeps its radius only where the main surface really is the corner.
+                let eps = 0.75;
+                let at = |x: f32, y: f32, ux: f32, uy: f32, r: ScaledPixels| if (x - ux).abs() <= eps && (y - uy).abs() <= eps { r } else { ScaledPixels(0.) };
+                let (ul, ut, ur, ub) = (u.origin.x.0, u.origin.y.0, u.origin.x.0 + u.size.width.0, u.origin.y.0 + u.size.height.0);
+                let (ml, mt, mr_, mb_) = (mb.origin.x.0, mb.origin.y.0, mb.origin.x.0 + mb.size.width.0, mb.origin.y.0 + mb.size.height.0);
+                (u, Corners {
+                    top_left: at(ml, mt, ul, ut, mr.top_left), top_right: at(mr_, mt, ur, ut, mr.top_right),
+                    bottom_right: at(mr_, mb_, ur, ub, mr.bottom_right), bottom_left: at(ml, mb_, ul, ub, mr.bottom_left),
+                })
+            }
+            _ => match any { Some(u) => (u, Corners::default()), None => return r },
+        };
+        let to = |v: ScaledPixels| px(v.0 / scale);
+        self.next_frame.floating.push(FloatingRect {
+            bounds: Bounds::new(point(to(u.origin.x), to(u.origin.y)), size(to(u.size.width), to(u.size.height))),
+            corner_radii: Corners { top_left: to(radii.top_left), top_right: to(radii.top_right), bottom_right: to(radii.bottom_right), bottom_left: to(radii.bottom_left) },
+        });
         r
     }
 
     /// RefineUI patch: record an app-drawn floating region for this frame (see [`Window::paint_floating`]).
     pub fn insert_floating(&mut self, bounds: Bounds<Pixels>, corner_radius: Pixels) {
-        self.next_frame.floating.push(FloatingRect { bounds, corner_radius });
+        self.next_frame.floating.push(FloatingRect { bounds, corner_radii: Corners::all(corner_radius) });
     }
 
     /// RefineUI patch: floating layers of the last presented frame, in window coordinates.
