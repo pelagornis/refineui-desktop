@@ -310,7 +310,11 @@ impl RenderOnce for Popover {
             .when(p.mounted, |d| {
                 let body = (self.content)(close.clone(), window, cx);
                 let panel = if self.bare {
-                    div().id("refineui-popover-bare").occlude().relative().child(body)
+                    div()
+                        .id("refineui-popover-bare")
+                        .occlude()
+                        .relative()
+                        .child(body)
                 } else {
                     popover_panel_at(
                         self.title.clone(),

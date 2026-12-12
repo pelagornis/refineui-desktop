@@ -313,31 +313,43 @@ fn menu_row(
                 .bg(bg),
         )
         .when(item.leading.is_some(), |d| {
-            d.when_some(item.leading.clone(), |d, f| d.child(div().flex_none().flex().items_center().justify_center().child(f(cx))))
+            d.when_some(item.leading.clone(), |d, f| {
+                d.child(
+                    div()
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(f(cx)),
+                )
+            })
         })
-        .when(item.leading.is_none() && (item.checked || item.icon.is_some()), |d| {
-            d.child(
-                div()
-                    .flex_none()
-                    .size(px(refineui_foundation::size::icon::X_SMALL))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .map(|d| {
-                        if item.checked {
-                            d.child(
-                                Icon::new(IconName::Checkmark)
-                                    .size(IconSize::XSmall)
-                                    .color(fg),
-                            )
-                        } else if let Some(icon) = item.icon {
-                            d.child(Icon::new(icon).size(IconSize::XSmall).color(fg))
-                        } else {
-                            d
-                        }
-                    }),
-            )
-        })
+        .when(
+            item.leading.is_none() && (item.checked || item.icon.is_some()),
+            |d| {
+                d.child(
+                    div()
+                        .flex_none()
+                        .size(px(refineui_foundation::size::icon::X_SMALL))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .map(|d| {
+                            if item.checked {
+                                d.child(
+                                    Icon::new(IconName::Checkmark)
+                                        .size(IconSize::XSmall)
+                                        .color(fg),
+                                )
+                            } else if let Some(icon) = item.icon {
+                                d.child(Icon::new(icon).size(IconSize::XSmall).color(fg))
+                            } else {
+                                d
+                            }
+                        }),
+                )
+            },
+        )
         .child(
             div()
                 .flex()

@@ -4381,7 +4381,7 @@ dependencies = [
 
 [[package]]
 name = "refineui"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "gpui",
  "raw-window-handle",
@@ -4397,11 +4397,11 @@ dependencies = [
 
 [[package]]
 name = "refineui-foundation"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "refineui-gallery"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "gpui",
@@ -4415,7 +4415,7 @@ dependencies = [
 
 [[package]]
 name = "refineui-material"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "gpui",
  "image",
@@ -4430,7 +4430,7 @@ source = "git+https://github.com/pelagornis/refineui-system-icons?rev=92f5616b1d
 
 [[package]]
 name = "refineui-tokens"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "refineui-foundation",
 ]
