@@ -70,7 +70,7 @@ pub use components::*;
 pub use icon::{Icon, IconSize, IconStyle};
 pub use icon_names::IconName;
 pub use layer::{Layer, layer};
-pub use material::{SurfaceKind, materials_active};
+pub use material::{SurfaceKind, materials_active, opaque_floating, set_opaque_floating};
 pub use refineui_foundation as tokens;
 pub use refineui_foundation::{
     shadow::Elevation,

@@ -698,6 +698,9 @@ pub(crate) struct Frame {
     pub(crate) cursor_styles: Vec<CursorStyleRequest>,
     /// RefineUI patch: painted bounds of floating layers (anchored, deferred, tooltip, prompt).
     pub(crate) floating: Vec<FloatingRect>,
+    /// RefineUI patch: surfaces painted as paths (no quad), declared with
+    /// [`Window::mark_floating_surface`] so their rounded silhouette is known.
+    pub(crate) floating_surfaces: Vec<(Bounds<ScaledPixels>, Corners<ScaledPixels>)>,
     #[cfg(any(test, feature = "test-support"))]
     pub(crate) debug_bounds: FxHashMap<String, Bounds<Pixels>>,
     #[cfg(any(feature = "inspector", debug_assertions))]
@@ -746,6 +749,7 @@ impl Frame {
             tooltip_requests: Vec::new(),
             cursor_styles: Vec::new(),
             floating: Vec::new(),
+            floating_surfaces: Vec::new(),
 
             #[cfg(any(test, feature = "test-support"))]
             debug_bounds: FxHashMap::default(),
@@ -769,6 +773,7 @@ impl Frame {
         self.tooltip_requests.clear();
         self.cursor_styles.clear();
         self.floating.clear();
+        self.floating_surfaces.clear();
         self.hitboxes.clear();
         self.window_control_hitboxes.clear();
         self.deferred_draws.clear();
@@ -870,6 +875,8 @@ pub struct Window {
     pub(crate) next_tooltip_id: TooltipId,
     pub(crate) tooltip_bounds: Option<TooltipBounds>,
     next_frame_callbacks: Rc<RefCell<Vec<FrameCallback>>>,
+    /// RefineUI patch: runs after each `draw`, before the frame is presented.
+    after_draw: Option<Box<dyn FnMut(&mut Window, &mut App)>>,
     pub(crate) dirty_views: FxHashSet<EntityId>,
     focus_listeners: SubscriberSet<(), AnyWindowFocusListener>,
     pub(crate) focus_lost_listeners: SubscriberSet<(), AnyObserver>,
@@ -1069,6 +1076,7 @@ impl Window {
                         handle
                             .update(&mut cx, |_, window, cx| {
                                 let arena_clear_needed = window.draw(cx);
+                                window.run_after_draw(cx);
                                 window.present();
                                 // drop the arena elements after present to reduce latency
                                 arena_clear_needed.clear();
@@ -1250,6 +1258,7 @@ impl Window {
             rendered_frame: Frame::new(DispatchTree::new(cx.keymap.clone(), cx.actions.clone())),
             next_frame: Frame::new(DispatchTree::new(cx.keymap.clone(), cx.actions.clone())),
             next_frame_callbacks,
+            after_draw: None,
             next_hitbox_id: HitboxId(0),
             next_tooltip_id: TooltipId::default(),
             tooltip_bounds: None,
@@ -2323,6 +2332,7 @@ impl Window {
     /// of the last presented frame with [`Window::floating_rects`].
     pub fn paint_floating<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
         let start = self.next_frame.scene.len();
+        let hint_start = self.next_frame.floating_surfaces.len();
         let r = f(self);
         let scale = self.scale_factor();
         // The layer's silhouette is its background quads *and* backdrop-blur plates (frosted
@@ -2355,6 +2365,17 @@ impl Window {
                 }
             }
         }
+        for (b, radii) in self.next_frame.floating_surfaces[hint_start..].iter().copied() {
+            if b.is_empty() {
+                continue;
+            }
+            any = Some(match any { Some(u) => u.union(&b), None => b });
+            quads = Some(match quads { Some(u) => u.union(&b), None => b });
+            let area = b.size.width.0 * b.size.height.0;
+            if main.as_ref().is_none_or(|m| area > m.0) {
+                main = Some((area, b, radii));
+            }
+        }
         let (u, radii) = match (quads, main) {
             (Some(u), Some((_, mb, mr))) => {
                 // A corner keeps its radius only where the main surface really is the corner.
@@ -2375,6 +2396,44 @@ impl Window {
             corner_radii: Corners { top_left: to(radii.top_left), top_right: to(radii.top_right), bottom_right: to(radii.bottom_right), bottom_left: to(radii.bottom_left) },
         });
         r
+    }
+
+    /// RefineUI patch: declare a surface painted without a background quad (e.g. a filled
+    /// path) inside [`Window::paint_floating`], so the layer's silhouette keeps its rounded
+    /// corners instead of falling back to the square union of every primitive.
+    pub fn mark_floating_surface(&mut self, bounds: Bounds<Pixels>, radii: Corners<Pixels>) {
+        let s = self.scale_factor();
+        let mask = self.content_mask().bounds;
+        let b = bounds.intersect(&mask).scale(s);
+        let r = Corners {
+            top_left: ScaledPixels(f32::from(radii.top_left) * s),
+            top_right: ScaledPixels(f32::from(radii.top_right) * s),
+            bottom_right: ScaledPixels(f32::from(radii.bottom_right) * s),
+            bottom_left: ScaledPixels(f32::from(radii.bottom_left) * s),
+        };
+        self.next_frame.floating_surfaces.push((b, r));
+    }
+
+    /// RefineUI patch: run `f` after every frame is drawn and before it is presented (the
+    /// floating rects of that frame are already in [`Window::floating_rects`]). Replaces any
+    /// previous callback.
+    pub fn on_after_draw(&mut self, f: impl FnMut(&mut Window, &mut App) + 'static) {
+        self.after_draw = Some(Box::new(f));
+    }
+
+    pub(crate) fn run_after_draw(&mut self, cx: &mut App) {
+        if let Some(mut f) = self.after_draw.take() {
+            f(self, cx);
+            if self.after_draw.is_none() {
+                self.after_draw = Some(f);
+            }
+        }
+    }
+
+    /// RefineUI patch: present every frame inside the current Core Animation transaction, so
+    /// native subview changes made in [`Window::on_after_draw`] show in the same frame.
+    pub fn set_synchronous_present(&self, on: bool) {
+        self.platform_window.set_synchronous_present(on);
     }
 
     /// RefineUI patch: record an app-drawn floating region for this frame (see [`Window::paint_floating`]).

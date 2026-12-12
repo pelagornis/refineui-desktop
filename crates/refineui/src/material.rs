@@ -160,6 +160,28 @@ impl Backing {
 /// `box_border` is the border width of the component's own box: the layer
 /// is outset by it (absolute children sit inside the border) and the
 /// material strokes `border` at that width.
+/// App-wide switch: paint floating surfaces (popover, menu, tooltip, toast, HUD, sheet) as an
+/// opaque fill instead of a live material. For hosts that composite native views above the
+/// GPUI surface (an embedded browser page): a backdrop blur can only sample what GPUI drew, so
+/// over the native view it would show the hidden layer underneath instead of the page.
+#[derive(Clone, Copy, Default)]
+pub struct OpaqueFloating(pub bool);
+impl gpui::Global for OpaqueFloating {}
+
+/// Turn [`OpaqueFloating`] on or off.
+pub fn set_opaque_floating(cx: &mut App, on: bool) {
+    cx.set_global(OpaqueFloating(on));
+}
+
+/// Whether floating surfaces are forced opaque ([`set_opaque_floating`]).
+pub fn opaque_floating(cx: &App) -> bool {
+    cx.try_global::<OpaqueFloating>().is_some_and(|o| o.0)
+}
+
+fn is_floating_kind(kind: SurfaceKind) -> bool {
+    matches!(kind, SurfaceKind::Popover | SurfaceKind::Menu | SurfaceKind::Tooltip | SurfaceKind::Toast | SurfaceKind::Hud | SurfaceKind::Sheet)
+}
+
 pub(crate) fn backing(
     kind: SurfaceKind,
     radius: Pixels,
@@ -169,6 +191,14 @@ pub(crate) fn backing(
     shadows: Vec<BoxShadow>,
     cx: &App,
 ) -> Backing {
+    if is_floating_kind(kind) && opaque_floating(cx) {
+        return Backing {
+            fill: Hsla { a: 1.0, ..fill },
+            border: border.unwrap_or(gpui::transparent_black()),
+            shadows,
+            layer: None,
+        };
+    }
     #[cfg(feature = "material")]
     if materials_active(cx) {
         let material = material_for(kind, cx)

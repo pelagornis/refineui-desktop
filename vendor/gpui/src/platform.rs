@@ -499,6 +499,9 @@ pub(crate) trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn on_appearance_changed(&self, callback: Box<dyn FnMut()>);
     fn draw(&self, scene: &Scene);
     fn completed_frame(&self) {}
+    /// RefineUI patch: present each frame inside the Core Animation transaction of the
+    /// current run-loop turn (macOS). No-op elsewhere.
+    fn set_synchronous_present(&self, _on: bool) {}
     fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas>;
 
     // macOS specific methods

@@ -288,6 +288,11 @@ fn paint_outline(
         resolve_beak_center(edge, b, radius)
     });
     if fill_panel {
+        // The panel is a path, not a quad: declare its rounded box for the floating silhouette.
+        window.mark_floating_surface(
+            Bounds::new(origin, gpui::size(px(w), px(h))),
+            gpui::Corners::all(px(radius)),
+        );
         let mut f = PathBuilder::fill();
         build_outline(&mut f, origin, w, h, radius, beak, center, 0.);
         if let Ok(path) = f.build() {
@@ -350,8 +355,12 @@ pub(crate) fn floating_chrome(
 ) -> (Vec<gpui::AnyElement>, Vec<gpui::BoxShadow>) {
     let beaked = beak.filter(|b| b.width > 0. && b.height > 0.);
 
+    // Hosts with native views above GPUI ask for opaque floating surfaces (see
+    // `material::OpaqueFloating`): fused path fill, no live blur.
+    let opaque = crate::material::opaque_floating(cx);
+    let fill = if opaque { Hsla { a: 1.0, ..fill } } else { fill };
     #[cfg(feature = "material")]
-    if crate::materials_active(cx) {
+    if crate::materials_active(cx) && !opaque {
         if let Some(beak) = beaked {
             let layer = beaked_material_layer(kind, radius, beak, fill, shadows, cx);
             return (

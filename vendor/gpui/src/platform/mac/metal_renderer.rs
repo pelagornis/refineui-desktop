@@ -105,6 +105,8 @@ pub(crate) struct MetalRenderer {
     device: metal::Device,
     layer: metal::MetalLayer,
     presents_with_transaction: bool,
+    /// RefineUI patch: keep presenting inside the CA transaction (see `PlatformWindow::set_synchronous_present`).
+    sticky_transaction: bool,
     command_queue: CommandQueue,
     paths_rasterization_pipeline_state: metal::RenderPipelineState,
     path_sprites_pipeline_state: metal::RenderPipelineState,
@@ -300,6 +302,7 @@ impl MetalRenderer {
             device,
             layer,
             presents_with_transaction: false,
+            sticky_transaction: false,
             command_queue,
             paths_rasterization_pipeline_state,
             path_sprites_pipeline_state,
@@ -326,6 +329,13 @@ impl MetalRenderer {
         }
     }
 
+    /// RefineUI patch: always present with the CA transaction, so native subview changes made
+    /// in the same run-loop turn (e.g. page-host masks) land in the same displayed frame.
+    pub fn set_sticky_presents_with_transaction(&mut self, on: bool) {
+        self.sticky_transaction = on;
+        self.set_presents_with_transaction(on);
+    }
+
     pub fn layer(&self) -> &metal::MetalLayerRef {
         &self.layer
     }
@@ -339,6 +349,7 @@ impl MetalRenderer {
     }
 
     pub fn set_presents_with_transaction(&mut self, presents_with_transaction: bool) {
+        let presents_with_transaction = presents_with_transaction || self.sticky_transaction;
         self.presents_with_transaction = presents_with_transaction;
         self.layer
             .set_presents_with_transaction(presents_with_transaction);

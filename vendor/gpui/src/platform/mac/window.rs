@@ -1474,6 +1474,13 @@ impl PlatformWindow for MacWindow {
         this.renderer.draw(scene);
     }
 
+    fn set_synchronous_present(&self, on: bool) {
+        #[cfg(not(feature = "macos-blade"))]
+        self.0.lock().renderer.set_sticky_presents_with_transaction(on);
+        #[cfg(feature = "macos-blade")]
+        let _ = on;
+    }
+
     fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas> {
         self.0.lock().renderer.sprite_atlas().clone()
     }
