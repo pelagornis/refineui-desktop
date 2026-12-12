@@ -333,6 +333,10 @@ pub struct Titlebar {
     leading: Vec<AnyElement>,
     trailing: Vec<AnyElement>,
     content: Option<AnyElement>,
+    /// Bottom hairline under the bar (default on).
+    divider: bool,
+    /// Strip drawn on the bar's bottom edge, full width (e.g. a loading indicator).
+    bottom_edge: Option<AnyElement>,
     height: Option<f32>,
     unified: bool,
     buttons: ControlButtons,
@@ -356,6 +360,8 @@ impl Titlebar {
             leading: Vec::new(),
             trailing: Vec::new(),
             content: None,
+            divider: true,
+            bottom_edge: None,
             height: None,
             unified: true,
             buttons: ControlButtons::default(),
@@ -383,6 +389,18 @@ impl Titlebar {
     /// titlebars drawn inside another window (docs, galleries).
     pub fn interactive(mut self, interactive: bool) -> Self {
         self.interactive = interactive;
+        self
+    }
+
+    /// Show the hairline under the bar (default `true`).
+    pub fn divider(mut self, divider: bool) -> Self {
+        self.divider = divider;
+        self
+    }
+
+    /// Element laid over the bar's bottom edge across the full window width.
+    pub fn bottom_edge(mut self, e: impl IntoElement) -> Self {
+        self.bottom_edge = Some(e.into_any_element());
         self
     }
 
@@ -520,8 +538,12 @@ impl RenderOnce for Titlebar {
             // window, separated by a hairline, not as a grey OS strip.
             .bg(chrome_fill)
             .children(chrome_layer)
-            .border_b(px(stroke::HAIRLINE))
-            .border_color(c.border_subtle)
+            .when(self.divider, |d| d.border_b(px(stroke::HAIRLINE)).border_color(c.border_subtle))
+            .when_some(self.bottom_edge, |d, e| {
+                // Sits on the bottom edge, over where the hairline was; full window width.
+                // Deferred so later siblings (the page area) don't paint over it.
+                d.child(gpui::deferred(div().absolute().left_0().right_0().bottom_0().child(e)))
+            })
             .font_family(theme.font_family.clone())
             .when(interactive, |d| d.window_control_area(WindowControlArea::Drag))
             .on_mouse_down(MouseButton::Left, move |e, window, cx| {

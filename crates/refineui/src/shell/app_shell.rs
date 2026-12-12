@@ -83,6 +83,8 @@ pub struct ApplicationShell {
     os: Option<platform::Os>,
     embedded: bool,
     vibrant: bool,
+    titlebar_divider: bool,
+    titlebar_bottom: Option<AnyElement>,
 }
 
 impl ApplicationShell {
@@ -109,6 +111,8 @@ impl ApplicationShell {
             os: None,
             embedded: false,
             vibrant: false,
+            titlebar_divider: true,
+            titlebar_bottom: None,
         }
     }
 
@@ -184,6 +188,18 @@ impl ApplicationShell {
     /// Application menus (in-window bar on Windows / Linux).
     pub fn menus(mut self, menus: Vec<AppMenu>) -> Self {
         self.menus = menus;
+        self
+    }
+
+    /// Hairline under the titlebar (default `true`).
+    pub fn titlebar_divider(mut self, divider: bool) -> Self {
+        self.titlebar_divider = divider;
+        self
+    }
+
+    /// Strip drawn on the titlebar's bottom edge, full window width.
+    pub fn titlebar_bottom(mut self, e: impl IntoElement) -> Self {
+        self.titlebar_bottom = Some(e.into_any_element());
         self
     }
 
@@ -372,6 +388,10 @@ impl RenderOnce for ApplicationShell {
         }
         for e in self.titlebar_trailing {
             titlebar = titlebar.trailing(e);
+        }
+        titlebar = titlebar.divider(self.titlebar_divider);
+        if let Some(b) = self.titlebar_bottom.take() {
+            titlebar = titlebar.bottom_edge(b);
         }
 
         let hair = px(stroke::HAIRLINE);
