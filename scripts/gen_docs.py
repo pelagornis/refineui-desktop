@@ -1290,10 +1290,12 @@ if ARGS.check:
     for r in stale: print('stale:', r)
     print(f'{len(OUTPUT)} generated pages ({len(order)} story pages, API reference: {total} items in {len(CRATES)} crates);',
           'up to date' if not changed and not stale else f'{len(changed)} out of date, {len(stale)} stale')
-    sys.exit(1 if changed or stale else 0)
+    llms = __import__('subprocess').call([sys.executable, ROOT+'/scripts/gen_llms.py', '--check'])
+    sys.exit(1 if changed or stale or llms else 0)
 for r in changed:
     os.makedirs(os.path.dirname(OUT+r),exist_ok=True)
     open(OUT+r,'w').write(OUTPUT[r])
 for r in stale: os.remove(OUT+r)
 print(f'{len(OUTPUT)} generated pages ({len(order)} story pages, API reference: {total} items in {len(CRATES)} crates);',
       f'{len(changed)} written, {len(stale)} removed', *(['('+', '.join(stale)+')'] if stale else []))
+__import__('subprocess').check_call([sys.executable, ROOT+'/scripts/gen_llms.py'])

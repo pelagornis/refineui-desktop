@@ -11,7 +11,7 @@ The repository lives at [pelagornis/refineui-desktop](https://github.com/pelagor
 
 ## For agents
 
-Read [`llms.txt`](llms.txt) first. It lists the crates, public entry points, and the docs inventory. Coding rules are in [`AGENTS.md`](AGENTS.md). This README is the install and gallery guide.
+Read [`llms.txt`](llms.txt) first. It is generated from the public crate code graph by `python3 scripts/gen_llms.py` and lists the crates, public types, and the docs inventory. Coding rules are in [`AGENTS.md`](AGENTS.md). This README is the install and gallery guide.
 
 ![Button](docs/src/assets/components/button-light.png)
 
