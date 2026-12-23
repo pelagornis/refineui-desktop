@@ -179,7 +179,15 @@ pub fn opaque_floating(cx: &App) -> bool {
 }
 
 fn is_floating_kind(kind: SurfaceKind) -> bool {
-    matches!(kind, SurfaceKind::Popover | SurfaceKind::Menu | SurfaceKind::Tooltip | SurfaceKind::Toast | SurfaceKind::Hud | SurfaceKind::Sheet)
+    matches!(
+        kind,
+        SurfaceKind::Popover
+            | SurfaceKind::Menu
+            | SurfaceKind::Tooltip
+            | SurfaceKind::Toast
+            | SurfaceKind::Hud
+            | SurfaceKind::Sheet
+    )
 }
 
 pub(crate) fn backing(

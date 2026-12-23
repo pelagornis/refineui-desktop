@@ -358,7 +358,11 @@ pub(crate) fn floating_chrome(
     // Hosts with native views above GPUI ask for opaque floating surfaces (see
     // `material::OpaqueFloating`): fused path fill, no live blur.
     let opaque = crate::material::opaque_floating(cx);
-    let fill = if opaque { Hsla { a: 1.0, ..fill } } else { fill };
+    let fill = if opaque {
+        Hsla { a: 1.0, ..fill }
+    } else {
+        fill
+    };
     #[cfg(feature = "material")]
     if crate::materials_active(cx) && !opaque {
         if let Some(beak) = beaked {
