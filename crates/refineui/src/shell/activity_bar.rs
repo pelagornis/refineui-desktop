@@ -427,6 +427,9 @@ pub struct ActivityBar {
     on_context: Option<ContextHandler>,
     render_item: Option<ItemRenderer>,
     fill: bool,
+    /// Paint the sidebar chrome plate. Hosts that draw their own background
+    /// in this surface turn it off; the opaque plate would cover that image.
+    chrome_plate: bool,
     corner_badge_max: u32,
 }
 
@@ -466,6 +469,7 @@ impl ActivityBar {
             on_context: None,
             render_item: None,
             fill: true,
+            chrome_plate: true,
             corner_badge_max: ACTIVITY_CORNER_BADGE_MAX,
         }
     }
@@ -631,6 +635,13 @@ impl ActivityBar {
     /// Fill the parent's cross size (default) or hug the content.
     pub fn fill(mut self, fill: bool) -> Self {
         self.fill = fill;
+        self
+    }
+
+    /// Paint the stock chrome plate. `false` leaves the bar transparent so a
+    /// background drawn by the host, behind this bar, stays visible.
+    pub fn chrome_plate(mut self, on: bool) -> Self {
+        self.chrome_plate = on;
         self
     }
 }
@@ -1959,6 +1970,9 @@ impl RenderOnce for ActivityBar {
                     .when(self.fill, |d| d.w_full())
             })
             .map(|d| {
+                if !self.chrome_plate {
+                    return d.bg(gpui::transparent_black());
+                }
                 let (fill, layer) =
                     crate::material::chrome(crate::SurfaceKind::Sidebar, bar_bg, cx);
                 d.bg(fill).children(layer)

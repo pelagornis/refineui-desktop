@@ -1,6 +1,6 @@
 # AGENTS.md — RefineUI Desktop (GPUI)
 
-Guidance for coding agents (and humans) working in this repository.
+Guidance for coding agents (and humans) working in this repository. Start with [`llms.txt`](llms.txt) for the crate and component map, then follow the rules below.
 
 ## What this is
 
@@ -278,12 +278,11 @@ captures only that window, trims the empty background and writes light and dark 
 
 ## Docs
 
-The site uses `@pelagornis/page` (starlight-theme-page) **2.0.1** with Astro 7, Starlight 0.42
+The site uses `@pelagornis/page` (starlight-theme-page) **2.0.4** with Astro 7, Starlight 0.42
 and React 19 (`@astrojs/react`). The plugin injects its own stylesheets, so don't import
 `@pelagornis/page/styles` (removed in 2.0). Sidebar groups use `{ label, items: [{ autogenerate }] }`.
-`docs/patches/` holds a `bun patch` for 2.0.1: its LanguageSelect/Footer overrides crash on a
-single-language site because Starlight leaves `config.locales` undefined. Drop the patch once
-upstream guards it.
+Locale guards for single-language sites ship in page itself — do not reintroduce a `docs/patches/`
+bun patch for Footer/LanguageSelect.
 `docs/public/fonts/` holds the RefineUI icon font that the theme CSS expects.
 Update `docs/src/content/docs/report/` (hand-written) when test counts, benchmarks or
 platform status change; `bench/results/*.md` is the source for benchmark tables.

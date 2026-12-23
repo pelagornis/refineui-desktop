@@ -1,9 +1,9 @@
 //! ButtonGroup — web `ButtonGroup` (`components/ButtonGroup/style.ts`).
 //!
 //! `attached` (default) wraps the buttons in one tube outline — the same
-//! track as SegmentedControl: `gap-xxx-small` (2px), thin `borderDefault`,
-//! `backgroundBrandSubtle`, `p-xxx-small` (2px) and an outer radius of Button
-//! radius + padding so the corners stay concentric.
+//! brand-subtle track (distinct from Select’s primary plate): `gap-xxx-small`
+//! (2px), thin `borderDefault`, `backgroundBrandSubtle`, `p-xxx-small` (2px)
+//! and an outer radius of Button radius + padding so corners stay concentric.
 //! `attached(false)` only spaces the buttons (`gap-xx-small`, 4px).
 //! `size` / `variant` cascade to every Button that does not set its own.
 

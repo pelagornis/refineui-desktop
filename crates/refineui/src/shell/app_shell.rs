@@ -83,6 +83,7 @@ pub struct ApplicationShell {
     os: Option<platform::Os>,
     embedded: bool,
     vibrant: bool,
+    titlebar_underlay: Option<AnyElement>,
     titlebar_divider: bool,
     titlebar_bottom: Option<AnyElement>,
 }
@@ -111,6 +112,7 @@ impl ApplicationShell {
             os: None,
             embedded: false,
             vibrant: false,
+            titlebar_underlay: None,
             titlebar_divider: true,
             titlebar_bottom: None,
         }
@@ -188,6 +190,13 @@ impl ApplicationShell {
     /// Application menus (in-window bar on Windows / Linux).
     pub fn menus(mut self, menus: Vec<AppMenu>) -> Self {
         self.menus = menus;
+        self
+    }
+
+    /// Plate drawn inside the titlebar, under its controls. Replaces the
+    /// opaque titlebar fill so the image and the toolbar share one surface.
+    pub fn titlebar_underlay(mut self, e: impl IntoElement) -> Self {
+        self.titlebar_underlay = Some(e.into_any_element());
         self
     }
 
@@ -388,6 +397,9 @@ impl RenderOnce for ApplicationShell {
         }
         for e in self.titlebar_trailing {
             titlebar = titlebar.trailing(e);
+        }
+        if let Some(u) = self.titlebar_underlay.take() {
+            titlebar = titlebar.underlay(u);
         }
         titlebar = titlebar.divider(self.titlebar_divider);
         if let Some(b) = self.titlebar_bottom.take() {

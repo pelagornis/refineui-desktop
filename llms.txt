@@ -1,0 +1,62 @@
+# RefineUI GPUI
+
+> Desktop-native RefineUI design system on GPUI. Visual identity follows RefineUI tokens. APIs and layout are desktop-owned: keyboard, hover, menus, workspace, and shell. Repository: pelagornis/refineui-desktop. Primary target is macOS on Apple Silicon. Linux and Windows build and run.
+
+Read this file first. It names the crates, the public entry points, and the docs to open next. Coding rules are in [AGENTS.md](AGENTS.md). The human guide is [README.md](README.md).
+
+## Use
+
+```toml
+[dependencies]
+gpui = "0.2.2"
+refineui = { git = "https://github.com/pelagornis/refineui-desktop" }
+```
+
+```rust
+use refineui::prelude::*;
+
+refineui::init(cx);
+refineui::root(cx).child(
+    Button::new("save", "Save").on_click(|_, _, _| {}),
+)
+```
+
+Pass `refineui::Assets` to `Application::with_assets`. Real backdrop blur needs the `material` feature and the vendored gpui patch in `vendor/gpui`. Without `material`, `refineui` works with stock gpui 0.2.2.
+
+- [Installation](docs/src/content/docs/getting-started/installation.mdx)
+- [Theming](docs/src/content/docs/getting-started/theming.mdx)
+- [Architecture](docs/src/content/docs/architecture/overview.mdx)
+- [Component inventory](docs/src/content/docs/architecture/inventory.mdx): every page, type, and source file
+- Gallery: `cargo run -p refineui-gallery`
+
+## Map
+
+- [AGENTS.md](AGENTS.md): layers, contracts, commands
+- [README.md](README.md): crates, quick start, component families
+- `crates/refineui-foundation`: GPUI-free tokens and contracts
+- `crates/refineui`: theme, components, interaction, workspace, shell
+- `crates/refineui-material`: Material Engine
+- `crates/refineui-tokens`: compatibility re-export of foundation
+- Docs source: `docs/src/content/docs/`
+
+## Components
+
+Open the inventory, then the page for the type you need.
+
+- Foundations: Colors, Typography, Elevation, Icon, Materials, Layout — [inventory](docs/src/content/docs/architecture/inventory.mdx)
+- Actions: `Button`, `ToggleButton`, `SegmentedControl`, `Link`, `ButtonGroup`, `Toolbar`
+- Forms: `TextInput`, `Textarea`, `SearchField`, `InputOtp`, `Field`, `Checkbox`, `RadioGroup`, `Switch`, `Slider`, `SpinButton`, `Select`, `DateInput`, `TimeInput`, `Label`
+- Display: `Text`, `Badge`, `Chip`, `Tag`, `Avatar`, `Card`, `Alert`, `Divider`, `Kbd`, `Spinner`, `Progress`, `ProgressStepper`, `Stepper`, `Skeleton`, `Tooltip`, `Toaster`, `ResultView`, `Message`, `Bubble`, `Marker`, `CodeBlock`, `Chart`, `Carousel`
+- Navigation: `Tabs`, `Breadcrumb`, `Pagination`, `Sidebar`, `Tree`, `Accordion`, `Collapsible`, `Calendar`
+- Overlays: `Menu`, `ContextMenu`, `Popover`, `Dialog`, `Drawer`, `Command`, `DropdownMenu`
+- Data: `Table`, `ScrollArea`, `ResizablePanelGroup`
+- Shell: `ApplicationShell`, `Titlebar`, `WindowControls`, `MenuBar`, `StatusBar`, `ActivityBar`
+- Workspace: `SplitView`, `TabGroup`, `PanelGroup`, `DockArea`, `Inspector`, `FloatingPanel`
+
+Public components re-export from `refineui::prelude`. Source lives under `crates/refineui/src/components/`, `shell/`, and `workspace/`.
+
+## Siblings
+
+- iOS: `../refineui-apple/llms.txt`
+- Android: `../refineui-android/llms.txt`
+- Web visual reference: https://ui.pelagornis.com

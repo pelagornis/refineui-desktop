@@ -9,6 +9,10 @@ is available; the default matches RefineUI web sizing.
 
 The repository lives at [pelagornis/refineui-desktop](https://github.com/pelagornis/refineui-desktop).
 
+## For agents
+
+Read [`llms.txt`](llms.txt) first. It lists the crates, public entry points, and the docs inventory. Coding rules are in [`AGENTS.md`](AGENTS.md). This README is the install and gallery guide.
+
 ![Button](docs/src/assets/components/button-light.png)
 
 ## Crates

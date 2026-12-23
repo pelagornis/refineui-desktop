@@ -333,6 +333,9 @@ pub struct Titlebar {
     leading: Vec<AnyElement>,
     trailing: Vec<AnyElement>,
     content: Option<AnyElement>,
+    /// Host plate painted in this surface, under the controls. Skips the
+    /// opaque chrome fill so the plate is what backdrop blur would have hidden.
+    underlay: Option<AnyElement>,
     /// Bottom hairline under the bar (default on).
     divider: bool,
     /// Strip drawn on the bar's bottom edge, full width (e.g. a loading indicator).
@@ -360,6 +363,7 @@ impl Titlebar {
             leading: Vec::new(),
             trailing: Vec::new(),
             content: None,
+            underlay: None,
             divider: true,
             bottom_edge: None,
             height: None,
@@ -389,6 +393,14 @@ impl Titlebar {
     /// titlebars drawn inside another window (docs, galleries).
     pub fn interactive(mut self, interactive: bool) -> Self {
         self.interactive = interactive;
+        self
+    }
+
+    /// Background painted as the first layer of this titlebar. The chrome
+    /// fill and material are omitted so the underlay stays in the same
+    /// compositing surface as the toolbar controls.
+    pub fn underlay(mut self, e: impl IntoElement) -> Self {
+        self.underlay = Some(e.into_any_element());
         self
     }
 
@@ -523,9 +535,14 @@ impl RenderOnce for Titlebar {
             .os(os)
             .interactive(interactive);
 
-        // Chrome material (when active) tinted like the content surface.
-        let (chrome_fill, chrome_layer) =
-            crate::material::chrome(crate::SurfaceKind::Titlebar, c.background_primary, cx);
+        // A host underlay shares this surface. The stock chrome plate is an
+        // opaque (or 66–72% tinted) fill, which would cover that underlay.
+        let underlay = self.underlay;
+        let (chrome_fill, chrome_layer) = if underlay.is_some() {
+            (gpui::transparent_black(), None)
+        } else {
+            crate::material::chrome(crate::SurfaceKind::Titlebar, c.background_primary, cx)
+        };
         div()
             .id(self.id.clone())
             .relative()
@@ -538,10 +555,12 @@ impl RenderOnce for Titlebar {
             // window, separated by a hairline, not as a grey OS strip.
             .bg(chrome_fill)
             .children(chrome_layer)
+            .when_some(underlay, |d, u| {
+                d.child(div().absolute().inset_0().overflow_hidden().child(u))
+            })
             .when(self.divider, |d| d.border_b(px(stroke::HAIRLINE)).border_color(c.border_subtle))
             .when_some(self.bottom_edge, |d, e| {
                 // Sits on the bottom edge, over where the hairline was; full window width.
-                // Deferred so later siblings (the page area) don't paint over it.
                 d.child(gpui::deferred(div().absolute().left_0().right_0().bottom_0().child(e)))
             })
             .font_family(theme.font_family.clone())
